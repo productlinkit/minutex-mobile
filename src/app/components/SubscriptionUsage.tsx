@@ -211,12 +211,6 @@ export function SubscriptionUsage({
                 <Icons.Zap size={16} />
                 Upgrade Plan
               </button>
-              <button
-                onClick={handleUpgrade}
-                className="px-5 py-3 bg-slate-50 border border-slate-200 text-slate-600 rounded-xl text-sm font-bold hover:bg-slate-100 transition-all whitespace-nowrap"
-              >
-                Compare Plans
-              </button>
             </div>
           </div>
 
