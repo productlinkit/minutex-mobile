@@ -4,6 +4,23 @@ import { toast } from 'sonner';
 import { PLANS, EWALLET_MAP, PlanId, Billing, PlanInfo, PaymentMethodInfo } from './plans';
 import { PaymentMethodPicker, CardForm } from './PaymentMethodPicker';
 
+interface Coupon {
+  code: string;
+  type: 'percent' | 'fixed';
+  value: number; // percent (0-100) or fixed USD amount
+  label: string;
+}
+
+// Mock coupons (no backend yet)
+const COUPONS: Coupon[] = [
+  { code: 'MINUTEX20', type: 'percent', value: 20, label: '20% off' },
+  { code: 'WELCOME10', type: 'percent', value: 10, label: '10% off' },
+  { code: 'HEMAT50', type: 'fixed', value: 50, label: '$50 off' },
+];
+
+const money = (n: number) =>
+  `$${n.toLocaleString('en-US', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 })}`;
+
 interface UpgradePlanProps {
   onBack?: () => void;
   onSuccess?: (planId: PlanId, billing: Billing, payment: PaymentMethodInfo) => void;
@@ -17,6 +34,14 @@ export function UpgradePlan({ onBack, onSuccess, currentPlanId = 'free' }: Upgra
   const [payMethod, setPayMethod] = useState<'card' | 'ewallet'>('card');
   const [ewallet, setEwallet] = useState('gopay');
   const [processing, setProcessing] = useState(false);
+
+  // Number of users (Business plan is billed per user)
+  const MIN_USERS = 1;
+  const MAX_USERS = 1000;
+  const [users, setUsers] = useState(5);
+  const isPerUser = selectedPlan?.id === 'business';
+  const seats = isPerUser ? users : 1;
+  const clampUsers = (n: number) => Math.min(MAX_USERS, Math.max(MIN_USERS, Math.floor(n) || MIN_USERS));
 
   // Card form
   const [card, setCard] = useState<CardForm>({ number: '', name: '', expiry: '', cvc: '' });
@@ -33,11 +58,47 @@ export function UpgradePlan({ onBack, onSuccess, currentPlanId = 'free' }: Upgra
         }
       : { type: 'ewallet', ewalletId: ewallet };
 
-  const chargeTotal = () => {
+  // Coupon code
+  const [couponInput, setCouponInput] = useState('');
+  const [appliedCoupon, setAppliedCoupon] = useState<Coupon | null>(null);
+  const [couponError, setCouponError] = useState('');
+
+  const applyCoupon = () => {
+    const code = couponInput.trim().toUpperCase();
+    if (!code) {
+      setCouponError('Please enter a coupon code.');
+      return;
+    }
+    const coupon = COUPONS.find((c) => c.code === code);
+    if (!coupon) {
+      setCouponError('This coupon code is invalid or has expired.');
+      return;
+    }
+    setAppliedCoupon(coupon);
+    setCouponInput('');
+    setCouponError('');
+    toast.success(`Coupon ${coupon.code} applied — ${coupon.label}`);
+  };
+
+  const removeCoupon = () => {
+    setAppliedCoupon(null);
+    setCouponError('');
+  };
+
+  const subtotal = () => {
     if (!selectedPlan) return 0;
-    const per = priceFor(selectedPlan);
+    const per = priceFor(selectedPlan) * seats;
     return billing === 'yearly' ? per * 12 : per;
   };
+
+  const couponDiscount = () => {
+    if (!appliedCoupon) return 0;
+    const base = subtotal();
+    const off = appliedCoupon.type === 'percent' ? (base * appliedCoupon.value) / 100 : appliedCoupon.value;
+    return Math.round(Math.min(off, base) * 100) / 100;
+  };
+
+  const chargeTotal = () => Math.round((subtotal() - couponDiscount()) * 100) / 100;
 
   const choosePlan = (plan: PlanInfo) => {
     if (plan.id === currentPlanId) {
@@ -218,6 +279,53 @@ export function UpgradePlan({ onBack, onSuccess, currentPlanId = 'free' }: Upgra
         <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 max-w-5xl mx-auto">
           {/* Payment form */}
           <div className="lg:col-span-3 bg-white/60 backdrop-blur-xl p-6 sm:p-8 rounded-2xl border border-white/60 shadow-[0_2px_10px_rgb(0,0,0,0.02)]">
+            {isPerUser && (
+              <div className="mb-6 pb-6 border-b border-slate-200">
+                <label htmlFor="number-of-users" className="block text-sm font-bold text-slate-700 mb-1">
+                  Number of users
+                </label>
+                <p className="text-xs text-slate-400 mb-3">
+                  ${priceFor(selectedPlan)} per user / month. You can add more users later.
+                </p>
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="inline-flex items-center rounded-xl border border-slate-200 bg-white overflow-hidden">
+                    <button
+                      type="button"
+                      onClick={() => setUsers((u) => clampUsers(u - 1))}
+                      disabled={users <= MIN_USERS}
+                      aria-label="Decrease number of users"
+                      className="w-11 h-11 flex items-center justify-center text-lg font-bold text-slate-600 hover:bg-slate-50 disabled:text-slate-300 disabled:hover:bg-transparent transition-colors"
+                    >
+                      −
+                    </button>
+                    <input
+                      id="number-of-users"
+                      type="number"
+                      inputMode="numeric"
+                      min={MIN_USERS}
+                      max={MAX_USERS}
+                      value={users}
+                      onChange={(e) => setUsers(clampUsers(Number(e.target.value)))}
+                      className="w-16 h-11 text-center text-sm font-bold text-slate-800 border-x border-slate-200 outline-none focus:bg-blue-50/50 [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setUsers((u) => clampUsers(u + 1))}
+                      disabled={users >= MAX_USERS}
+                      aria-label="Increase number of users"
+                      className="w-11 h-11 flex items-center justify-center text-lg font-bold text-slate-600 hover:bg-slate-50 disabled:text-slate-300 disabled:hover:bg-transparent transition-colors"
+                    >
+                      +
+                    </button>
+                  </div>
+                  <span className="inline-flex items-center gap-1.5 text-sm text-slate-500">
+                    <Icons.Users size={16} className="text-[#0061FF]" />
+                    {users} {users === 1 ? 'user' : 'users'}
+                  </span>
+                </div>
+              </div>
+            )}
+
             <h4 className="text-sm font-bold text-slate-700 mb-3">Payment method</h4>
             <PaymentMethodPicker
               payMethod={payMethod}
@@ -242,6 +350,12 @@ export function UpgradePlan({ onBack, onSuccess, currentPlanId = 'free' }: Upgra
                 <span className="text-slate-500">{selectedPlan.name} plan</span>
                 <span className="font-bold text-slate-700">${priceFor(selectedPlan)}{selectedPlan.suffix}</span>
               </div>
+              {isPerUser && (
+                <div className="flex items-center justify-between text-sm mb-2">
+                  <span className="text-slate-500">Number of users</span>
+                  <span className="font-bold text-slate-700">× {users}</span>
+                </div>
+              )}
               <div className="flex items-center justify-between text-sm mb-2">
                 <span className="text-slate-500">Billing</span>
                 <span className="font-bold text-slate-700 capitalize">{billing}</span>
@@ -252,10 +366,80 @@ export function UpgradePlan({ onBack, onSuccess, currentPlanId = 'free' }: Upgra
                   <span className="font-bold text-emerald-600">-20%</span>
                 </div>
               )}
+
+              {/* Coupon code */}
+              <div className="mt-4">
+                <label htmlFor="coupon-code" className="block text-xs font-bold text-slate-500 mb-2">
+                  Coupon code
+                </label>
+                {appliedCoupon ? (
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5">
+                    <span className="flex items-center gap-2 min-w-0 text-sm">
+                      <Icons.Check size={16} className="text-emerald-600 shrink-0" />
+                      <span className="font-bold text-emerald-700 truncate">{appliedCoupon.code}</span>
+                      <span className="text-emerald-600 text-xs whitespace-nowrap">{appliedCoupon.label}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={removeCoupon}
+                      aria-label="Remove coupon"
+                      className="p-1 rounded-md text-emerald-700 hover:bg-emerald-100 transition-colors shrink-0"
+                    >
+                      <Icons.X size={14} />
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex gap-2">
+                      <input
+                        id="coupon-code"
+                        type="text"
+                        value={couponInput}
+                        onChange={(e) => {
+                          setCouponInput(e.target.value);
+                          if (couponError) setCouponError('');
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') {
+                            e.preventDefault();
+                            applyCoupon();
+                          }
+                        }}
+                        placeholder="Enter code"
+                        aria-invalid={!!couponError}
+                        className={`flex-1 min-w-0 h-10 px-3 rounded-xl border bg-white text-sm uppercase placeholder:normal-case placeholder:text-slate-400 outline-none transition-colors ${
+                          couponError ? 'border-red-300 focus:border-red-400' : 'border-slate-200 focus:border-[#0061FF]'
+                        }`}
+                      />
+                      <button
+                        type="button"
+                        onClick={applyCoupon}
+                        className="h-10 px-4 rounded-xl border border-slate-300 text-sm font-bold text-slate-700 hover:bg-slate-50 transition-colors shrink-0"
+                      >
+                        Apply
+                      </button>
+                    </div>
+                    {couponError && <p className="text-xs text-red-500 mt-1.5">{couponError}</p>}
+                  </>
+                )}
+              </div>
+
+              {appliedCoupon && (
+                <>
+                  <div className="flex items-center justify-between text-sm mt-4 mb-2">
+                    <span className="text-slate-500">Subtotal</span>
+                    <span className="font-bold text-slate-700">{money(subtotal())}</span>
+                  </div>
+                  <div className="flex items-center justify-between text-sm mb-2">
+                    <span className="text-slate-500">Coupon ({appliedCoupon.code})</span>
+                    <span className="font-bold text-emerald-600">-{money(couponDiscount())}</span>
+                  </div>
+                </>
+              )}
               <div className="border-t border-slate-200 my-4"></div>
               <div className="flex items-end justify-between mb-1">
                 <span className="text-sm font-bold text-slate-700">Total due today</span>
-                <span className="text-2xl font-bold text-slate-800">${chargeTotal()}</span>
+                <span className="text-2xl font-bold text-slate-800">{money(chargeTotal())}</span>
               </div>
               <p className="text-[11px] text-slate-400 mb-5">
                 {billing === 'yearly' ? 'Billed annually. ' : 'Billed monthly. '}
@@ -273,7 +457,7 @@ export function UpgradePlan({ onBack, onSuccess, currentPlanId = 'free' }: Upgra
                     Processing…
                   </>
                 ) : (
-                  `Pay $${chargeTotal()}`
+                  `Pay ${money(chargeTotal())}`
                 )}
               </button>
             </div>
@@ -333,10 +517,24 @@ export function UpgradePlan({ onBack, onSuccess, currentPlanId = 'free' }: Upgra
                 <div className="grid grid-cols-2 gap-y-3 gap-x-4 text-sm">
                   <span className="text-slate-400">Plan</span>
                   <span className="font-bold text-slate-700 text-right">{selectedPlan.name}</span>
+                  {isPerUser && (
+                    <>
+                      <span className="text-slate-400">Number of users</span>
+                      <span className="font-bold text-slate-700 text-right">{users}</span>
+                    </>
+                  )}
                   <span className="text-slate-400">Billing cycle</span>
                   <span className="font-bold text-slate-700 text-right capitalize">{billing}</span>
+                  {appliedCoupon && (
+                    <>
+                      <span className="text-slate-400">Coupon</span>
+                      <span className="font-bold text-emerald-600 text-right">
+                        {appliedCoupon.code} (-{money(couponDiscount())})
+                      </span>
+                    </>
+                  )}
                   <span className="text-slate-400">Amount paid</span>
-                  <span className="font-bold text-slate-700 text-right">${chargeTotal()}</span>
+                  <span className="font-bold text-slate-700 text-right">{money(chargeTotal())}</span>
                   <span className="text-slate-400">Paid with</span>
                   <span className="font-bold text-slate-700 text-right">
                     {payMethod === 'card' ? 'Credit / Debit Card' : EWALLET_MAP[ewallet]?.name}
