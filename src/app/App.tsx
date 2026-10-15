@@ -23,7 +23,11 @@ import { Notifications } from './components/Notifications';
 import { InsertLinkModal } from './components/InsertLinkModal';
 import { RecordMeetingModal } from './components/RecordMeetingModal';
 import { Login } from './components/Login';
+import { AIPrivacyModal } from './components/AIPrivacyModal';
 import { Toaster, toast } from 'sonner';
+
+// Consent for sending meeting content to third-party AI providers
+const AI_CONSENT_KEY = 'minutex.aiConsent';
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -38,6 +42,42 @@ export default function App() {
   
   // Navigation State Extras
   const [initialDepartment, setInitialDepartment] = useState<string | undefined>(undefined);
+
+  // AI privacy consent, asked once before the first AI-powered action
+  const [aiConsent, setAiConsent] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem(AI_CONSENT_KEY) === 'accepted';
+    } catch {
+      return false;
+    }
+  });
+  const [pendingAIAction, setPendingAIAction] = useState<(() => void) | null>(null);
+
+  // Runs an AI-powered action, asking for privacy consent the first time.
+  const requireAIConsent = (action: () => void) => {
+    if (aiConsent) {
+      action();
+      return;
+    }
+    setPendingAIAction(() => action);
+  };
+
+  const handleAcceptAIConsent = () => {
+    try {
+      localStorage.setItem(AI_CONSENT_KEY, 'accepted');
+    } catch {
+      // storage unavailable - consent lasts for this session only
+    }
+    setAiConsent(true);
+    const action = pendingAIAction;
+    setPendingAIAction(null);
+    action?.();
+  };
+
+  const handleDeclineAIConsent = () => {
+    setPendingAIAction(null);
+    toast.info('AI features stay off until you accept the privacy terms.');
+  };
 
   // Subscription plan state (shared across Sidebar, Subscription & Usage, Upgrade)
   const [currentPlanId, setCurrentPlanId] = useState<PlanId>('free');
@@ -59,6 +99,23 @@ export default function App() {
   const handleLogin = () => {
     setIsAuthenticated(true);
     toast.success("Welcome back, Alex!");
+  };
+
+  const handleDeleteAccount = () => {
+    try {
+      localStorage.removeItem(AI_CONSENT_KEY);
+    } catch {
+      // nothing stored
+    }
+    setAiConsent(false);
+    setActiveMeeting(null);
+    setCurrentPlanId('free');
+    setCurrentBilling('monthly');
+    setPaymentMethod(null);
+    setIsAuthenticated(false);
+    setView('dashboard');
+    setActiveTab('dashboard');
+    toast.success('Your account and all of its data have been deleted.');
   };
 
   const handleLogout = () => {
@@ -150,7 +207,7 @@ export default function App() {
 
   const renderContent = () => {
     if (view === 'profile') {
-      return <Profile />;
+      return <Profile onDeleteAccount={handleDeleteAccount} />;
     }
 
     if (view === 'meeting') {
@@ -247,8 +304,8 @@ export default function App() {
         activeMeeting={activeMeeting} 
         onOpenTranscript={handleOpenTranscript}
         onStopRecording={handleStopRecording}
-        onStartInPerson={() => handleStartLiveRecording()}
-        onStartOnline={(url) => handleStartLiveRecording(url)}
+        onStartInPerson={() => requireAIConsent(() => handleStartLiveRecording())}
+        onStartOnline={(url) => requireAIConsent(() => handleStartLiveRecording(url))}
       />
     );
   };
@@ -267,6 +324,12 @@ export default function App() {
       <Toaster position="bottom-right" theme="light" />
       
       {/* Modals */}
+      <AIPrivacyModal
+        isOpen={pendingAIAction !== null}
+        onAccept={handleAcceptAIConsent}
+        onDecline={handleDeclineAIConsent}
+      />
+
       <InsertLinkModal 
         isOpen={isLinkModalOpen} 
         onClose={() => setIsLinkModalOpen(false)}
@@ -297,8 +360,8 @@ export default function App() {
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
         <Header
-          onInsertLink={() => setIsLinkModalOpen(true)}
-          onRecordMeeting={() => setIsRecordModalOpen(true)}
+          onInsertLink={() => requireAIConsent(() => setIsLinkModalOpen(true))}
+          onRecordMeeting={() => requireAIConsent(() => setIsRecordModalOpen(true))}
           onOpenProfile={() => setView('profile')}
           onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
           onOpenNotifications={() => {

@@ -3,6 +3,8 @@ import { ImageWithFallback } from './figma/ImageWithFallback';
 import { Icons } from './Icons';
 import { toast } from 'sonner';
 import logo from '../../assets/logo.png';
+import { LegalModal } from './LegalModal';
+import { LegalDocId } from './legalContent';
 
 interface LoginProps {
   onLogin: () => void;
@@ -18,6 +20,8 @@ export function Login({ onLogin }: LoginProps) {
   const [name, setName] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  // Terms & Conditions / Privacy Policy reader
+  const [legalDoc, setLegalDoc] = useState<LegalDocId | null>(null);
 
   const handleLoginSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,6 +50,14 @@ export function Login({ onLogin }: LoginProps) {
     }, 1000);
   };
 
+  const handleAppleLogin = () => {
+    setIsLoading(true);
+    setTimeout(() => {
+      toast.success("Successfully logged in with Apple");
+      onLogin();
+    }, 1000);
+  };
+
   const handleForgotPasswordSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
@@ -55,6 +67,12 @@ export function Login({ onLogin }: LoginProps) {
       setViewState('reset-sent');
     }, 1000);
   };
+
+  const AppleIcon = () => (
+    <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+        <path d="M16.365 1.43c0 1.14-.42 2.21-1.26 3.04-.84.83-1.86 1.31-2.96 1.23-.03-1.09.43-2.2 1.24-3.03.81-.84 1.93-1.35 2.98-1.24zM20.6 17.02c-.52 1.2-.77 1.74-1.44 2.8-.94 1.48-2.26 3.33-3.9 3.34-1.46.01-1.83-.95-3.81-.94-1.98.01-2.39.96-3.85.94-1.64-.02-2.9-1.69-3.84-3.17C1.14 15.86.86 10.9 2.49 8.27c1.16-1.87 2.99-2.96 4.71-2.96 1.75 0 2.85.96 4.3.96 1.4 0 2.26-.96 4.28-.96 1.53 0 3.15.83 4.3 2.27-3.78 2.07-3.17 7.46.52 9.44z" />
+    </svg>
+  );
 
   const GoogleIcon = () => (
     <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24">
@@ -79,6 +97,8 @@ export function Login({ onLogin }: LoginProps) {
 
   return (
     <div className="flex min-h-screen w-full bg-white">
+      <LegalModal docId={legalDoc} onClose={() => setLegalDoc(null)} />
+
       {/* Left Side - Image & Quote */}
       <div className="hidden lg:flex lg:w-1/2 relative bg-slate-900 overflow-hidden">
         <div className="absolute inset-0 z-0">
@@ -213,15 +233,46 @@ export function Login({ onLogin }: LoginProps) {
                         </div>
                     </div>
 
-                    <button
-                        type="button"
-                        onClick={handleGoogleLogin}
-                        disabled={isLoading}
-                        className="w-full flex justify-center items-center py-3 px-4 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 bg-white hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-200 transition-all disabled:opacity-70 disabled:cursor-not-allowed"
-                    >
-                       <GoogleIcon />
-                       Google
-                    </button>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <button
+                            type="button"
+                            onClick={handleGoogleLogin}
+                            disabled={isLoading}
+                            className="w-full flex justify-center items-center py-3 px-4 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 bg-white hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-200 transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+                        >
+                           <GoogleIcon />
+                           Google
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleAppleLogin}
+                            disabled={isLoading}
+                            className="w-full flex justify-center items-center py-3 px-4 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 bg-white hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-200 transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+                        >
+                           <AppleIcon />
+                           Apple
+                        </button>
+                    </div>
+
+                    <p className="mt-5 text-center text-xs text-slate-400 leading-relaxed">
+                        By using Minutex, you agree to our{' '}
+                        <button
+                            type="button"
+                            onClick={() => setLegalDoc('terms')}
+                            className="font-bold text-slate-500 hover:text-[#0061FF] underline-offset-2 hover:underline"
+                        >
+                            Terms &amp; Conditions
+                        </button>
+                        {' '}and{' '}
+                        <button
+                            type="button"
+                            onClick={() => setLegalDoc('privacy')}
+                            className="font-bold text-slate-500 hover:text-[#0061FF] underline-offset-2 hover:underline"
+                        >
+                            Privacy Policy
+                        </button>
+                        , including the processing of your meetings by third-party AI.
+                    </p>
 
                     <div className="mt-8 text-center">
                         <p className="text-sm text-slate-500">
@@ -328,15 +379,46 @@ export function Login({ onLogin }: LoginProps) {
                         </div>
                     </div>
 
-                    <button
-                        type="button"
-                        onClick={handleGoogleLogin}
-                        disabled={isLoading}
-                        className="w-full flex justify-center items-center py-3 px-4 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 bg-white hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-200 transition-all disabled:opacity-70 disabled:cursor-not-allowed"
-                    >
-                       <GoogleIcon />
-                       Google
-                    </button>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <button
+                            type="button"
+                            onClick={handleGoogleLogin}
+                            disabled={isLoading}
+                            className="w-full flex justify-center items-center py-3 px-4 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 bg-white hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-200 transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+                        >
+                           <GoogleIcon />
+                           Google
+                        </button>
+                        <button
+                            type="button"
+                            onClick={handleAppleLogin}
+                            disabled={isLoading}
+                            className="w-full flex justify-center items-center py-3 px-4 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 bg-white hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-slate-200 transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+                        >
+                           <AppleIcon />
+                           Apple
+                        </button>
+                    </div>
+
+                    <p className="mt-5 text-center text-xs text-slate-400 leading-relaxed">
+                        By using Minutex, you agree to our{' '}
+                        <button
+                            type="button"
+                            onClick={() => setLegalDoc('terms')}
+                            className="font-bold text-slate-500 hover:text-[#0061FF] underline-offset-2 hover:underline"
+                        >
+                            Terms &amp; Conditions
+                        </button>
+                        {' '}and{' '}
+                        <button
+                            type="button"
+                            onClick={() => setLegalDoc('privacy')}
+                            className="font-bold text-slate-500 hover:text-[#0061FF] underline-offset-2 hover:underline"
+                        >
+                            Privacy Policy
+                        </button>
+                        , including the processing of your meetings by third-party AI.
+                    </p>
 
                     <div className="mt-8 text-center">
                         <p className="text-sm text-slate-500">
@@ -438,7 +520,25 @@ export function Login({ onLogin }: LoginProps) {
         
         {/* Footer simple */}
         <div className="absolute bottom-6 left-0 w-full text-center">
-             <p className="text-xs text-slate-400">© 2026 Minutex AI. All rights reserved.</p>
+             <p className="text-xs text-slate-400">
+                © 2026 Minutex AI. All rights reserved.
+                <span className="mx-2 text-slate-300">·</span>
+                <button
+                    type="button"
+                    onClick={() => setLegalDoc('terms')}
+                    className="hover:text-slate-600 underline-offset-2 hover:underline"
+                >
+                    Terms &amp; Conditions
+                </button>
+                <span className="mx-2 text-slate-300">·</span>
+                <button
+                    type="button"
+                    onClick={() => setLegalDoc('privacy')}
+                    className="hover:text-slate-600 underline-offset-2 hover:underline"
+                >
+                    Privacy Policy
+                </button>
+             </p>
         </div>
       </div>
     </div>

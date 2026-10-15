@@ -5,8 +5,32 @@ import { toast } from 'sonner';
 
 type Tab = 'general' | 'security';
 
-export function Profile() {
+interface ProfileProps {
+  onDeleteAccount?: () => void;
+}
+
+export function Profile({ onDeleteAccount }: ProfileProps) {
   const [tab, setTab] = useState<Tab>('general');
+
+  // Account deletion is irreversible, so it is confirmed by typing DELETE
+  const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [deleteConfirm, setDeleteConfirm] = useState('');
+  const canDelete = deleteConfirm.trim().toUpperCase() === 'DELETE';
+
+  const closeDeleteModal = () => {
+    setIsDeleteOpen(false);
+    setDeleteConfirm('');
+  };
+
+  const handleDeleteAccount = () => {
+    if (!canDelete) return;
+    closeDeleteModal();
+    if (onDeleteAccount) {
+      onDeleteAccount();
+    } else {
+      toast.success('Your account and all of its data have been deleted.');
+    }
+  };
   const [isEditing, setIsEditing] = useState(false);
 
   const [profileData, setProfileData] = useState({
@@ -386,9 +410,102 @@ export function Profile() {
                 </button>
               </div>
             </div>
+
+            {/* Danger zone */}
+            <div className="bg-white/60 backdrop-blur-xl rounded-3xl border border-red-100 shadow-[0_2px_10px_rgb(0,0,0,0.02)] p-6 sm:p-8">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div className="flex items-start gap-3 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-red-50 text-red-500 flex items-center justify-center shrink-0">
+                    <Icons.Trash2 size={18} />
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="text-base font-bold text-slate-800">Delete Account</h3>
+                    <p className="text-xs text-slate-400 max-w-md leading-relaxed">
+                      Permanently delete your account, meetings, transcripts, and AI summaries. This cannot be undone.
+                    </p>
+                  </div>
+                </div>
+                <button
+                  onClick={() => setIsDeleteOpen(true)}
+                  className="shrink-0 px-4 py-2 rounded-xl bg-red-500 text-white text-sm font-bold shadow-lg shadow-red-200/60 hover:bg-red-600 transition-colors"
+                >
+                  Delete Account
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>
+
+      {/* Delete account confirmation */}
+      {isDeleteOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-in fade-in duration-200"
+          onClick={closeDeleteModal}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="delete-account-title"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-3xl bg-white shadow-2xl border border-white/60 p-6 sm:p-7 animate-in zoom-in-95 duration-200"
+          >
+            <div className="flex items-start gap-3 mb-4">
+              <div className="w-11 h-11 rounded-2xl bg-red-50 text-red-500 flex items-center justify-center shrink-0">
+                <Icons.Trash2 size={20} />
+              </div>
+              <div className="min-w-0">
+                <h3 id="delete-account-title" className="text-lg font-bold text-slate-800">
+                  Delete your account?
+                </h3>
+                <p className="text-sm text-slate-500">This action is permanent and cannot be undone.</p>
+              </div>
+            </div>
+
+            <div className="rounded-2xl bg-red-50/70 border border-red-100 p-4 mb-5 space-y-2">
+              {[
+                'All meetings, recordings, and transcripts are deleted',
+                'AI summaries, action items, and analytics are removed',
+                'Your subscription is cancelled immediately',
+              ].map((item) => (
+                <div key={item} className="flex items-start gap-2 text-sm text-slate-600">
+                  <Icons.X size={14} className="text-red-500 mt-0.5 shrink-0" />
+                  {item}
+                </div>
+              ))}
+            </div>
+
+            <label htmlFor="delete-confirm" className="block text-sm font-bold text-slate-700 mb-1.5">
+              Type <span className="text-red-500">DELETE</span> to confirm
+            </label>
+            <input
+              id="delete-confirm"
+              type="text"
+              value={deleteConfirm}
+              onChange={(e) => setDeleteConfirm(e.target.value)}
+              placeholder="DELETE"
+              className="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm font-bold text-slate-800 placeholder:font-medium placeholder:text-slate-300 outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100 transition-all"
+            />
+
+            <div className="flex flex-col-reverse sm:flex-row gap-3 mt-6">
+              <button
+                onClick={closeDeleteModal}
+                className="flex-1 py-3 rounded-xl border border-slate-200 text-slate-700 text-sm font-bold hover:bg-slate-50 transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleDeleteAccount}
+                disabled={!canDelete}
+                className="flex-1 py-3 rounded-xl bg-red-500 text-white text-sm font-bold shadow-lg shadow-red-200/60 hover:bg-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none"
+              >
+                Delete account
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
     </div>
   );
 }
