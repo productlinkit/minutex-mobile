@@ -16,20 +16,51 @@ interface HeaderProps {
 export function Header({ onInsertLink, onRecordMeeting, onOpenProfile, onOpenMobileMenu, onOpenNotifications, onLogout, notificationCount = 0 }: HeaderProps) {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const avatarRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
+  // The menu is portaled to body, so it is positioned against the avatar.
+  const [menuPos, setMenuPos] = useState({ top: 0, right: 16 });
 
-  // Close on click outside
+  const placeMenu = () => {
+    const rect = avatarRef.current?.getBoundingClientRect();
+    if (!rect) return;
+    setMenuPos({
+      top: rect.bottom + 8,
+      right: Math.max(16, window.innerWidth - rect.right),
+    });
+  };
+
+  const toggleProfile = () => {
+    if (!isProfileOpen) placeMenu();
+    setIsProfileOpen((open) => !open);
+  };
+
+  // Close on click outside / Escape, and keep the menu anchored while the
+  // page scrolls or resizes.
   useEffect(() => {
+    if (!isProfileOpen) return;
+
     function handleClickOutside(event: MouseEvent) {
-      if (dropdownRef.current && !dropdownRef.current.contains(event.target as Node)) {
-        setIsProfileOpen(false);
-      }
+      const target = event.target as Node;
+      if (menuRef.current?.contains(target) || avatarRef.current?.contains(target)) return;
+      setIsProfileOpen(false);
     }
-    document.addEventListener("mousedown", handleClickOutside);
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape') setIsProfileOpen(false);
+    }
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleKeyDown);
+    window.addEventListener('resize', placeMenu);
+    // capture phase so scrolling inside the main content area is caught too
+    window.addEventListener('scroll', placeMenu, true);
     return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleKeyDown);
+      window.removeEventListener('resize', placeMenu);
+      window.removeEventListener('scroll', placeMenu, true);
     };
-  }, []);
+  }, [isProfileOpen]);
 
   const openLogoutConfirm = () => {
     setIsProfileOpen(false);
@@ -80,9 +111,12 @@ export function Header({ onInsertLink, onRecordMeeting, onOpenProfile, onOpenMob
         <div className="hidden lg:block h-10 w-px bg-slate-200 mx-2"></div>
 
         {/* Profile Dropdown */}
-        <div className="relative" ref={dropdownRef}>
-            <button 
-                onClick={() => setIsProfileOpen(!isProfileOpen)}
+        <div className="relative">
+            <button
+                ref={avatarRef}
+                onClick={toggleProfile}
+                aria-haspopup="menu"
+                aria-expanded={isProfileOpen}
                 className="w-12 h-12 rounded-2xl bg-gradient-to-br from-white to-blue-50 p-1 shadow-lg shadow-blue-100/50 cursor-pointer hover:scale-105 transition-transform"
             >
                <div className="w-full h-full rounded-xl overflow-hidden border border-white/50">
@@ -94,8 +128,12 @@ export function Header({ onInsertLink, onRecordMeeting, onOpenProfile, onOpenMob
                </div>
             </button>
 
-            {isProfileOpen && (
-                <div className="absolute right-0 top-full mt-2 w-56 bg-white/90 backdrop-blur-xl rounded-2xl shadow-[0_4px_30px_rgba(0,0,0,0.1)] border border-white/50 py-2 z-50 animate-in fade-in zoom-in-95 duration-200">
+            {isProfileOpen && createPortal(
+                <div
+                    ref={menuRef}
+                    role="menu"
+                    style={{ top: menuPos.top, right: menuPos.right }}
+                    className="fixed w-56 max-w-[calc(100vw-2rem)] bg-white/90 backdrop-blur-xl rounded-2xl shadow-[0_4px_30px_rgba(0,0,0,0.1)] border border-white/50 py-2 z-[1000] animate-in fade-in zoom-in-95 duration-200">
                     <div className="px-4 py-3 border-b border-gray-100 mb-1">
                         <p className="text-sm font-bold text-gray-900">Alex (You)</p>
                         <p className="text-xs text-gray-500 truncate">alex@minutex.ai</p>
@@ -118,7 +156,8 @@ export function Header({ onInsertLink, onRecordMeeting, onOpenProfile, onOpenMob
                         <Icons.LogOut size={16} />
                         Logout
                     </button>
-                </div>
+                </div>,
+                document.body
             )}
         </div>
       </div>

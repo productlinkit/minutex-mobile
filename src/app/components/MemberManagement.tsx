@@ -241,87 +241,89 @@ export function MemberManagement({ initialDepartment }: MemberManagementProps) {
 
       {/* Members Table */}
       <div className="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-hidden">
-        <table className="w-full text-left border-collapse">
-            <thead>
-                <tr className="bg-slate-50/50 border-b border-slate-100">
-                    <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">User</th>
-                    <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Role</th>
-                    <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Department</th>
-                    <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Status</th>
-                    <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Actions</th>
-                </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-                {filteredMembers.map((member) => (
-                    <tr key={member.id} className="hover:bg-slate-50/80 transition-colors group">
-                        <td className="px-6 py-4">
-                            <div className="flex items-center gap-3">
-                                <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-100 to-indigo-100 text-blue-700 flex items-center justify-center font-bold text-sm border border-white shadow-sm">
-                                    {member.name.split(' ').map(n => n[0]).join('')}
-                                </div>
-                                <div>
-                                    <h4 className="text-sm font-bold text-slate-800">{member.name}</h4>
-                                    <p className="text-xs text-slate-500">{member.email}</p>
-                                </div>
-                            </div>
-                        </td>
-                        <td className="px-6 py-4">
-                            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 w-fit border border-slate-200">
-                                {getRoleIcon(member.role)}
-                                <span className="text-xs font-bold text-slate-700">{member.role}</span>
-                            </div>
-                        </td>
-                        <td className="px-6 py-4">
-                            <span className="text-sm text-slate-600 font-medium">{member.department}</span>
-                        </td>
-                        <td className="px-6 py-4">
-                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${getStatusColor(member.status)}`}>
-                                <span className={`w-1.5 h-1.5 rounded-full ${member.status === 'active' ? 'bg-emerald-500' : member.status === 'invited' ? 'bg-amber-500' : 'bg-slate-400'}`}></span>
-                                <span className="capitalize">{member.status}</span>
-                            </span>
-                            <div className="text-[10px] text-slate-400 mt-1 pl-1">
-                                {member.status === 'active' ? `Active ${member.lastActive}` : ''}
-                            </div>
-                        </td>
-                        <td className="px-6 py-4 text-right">
-                            <div className="flex items-center justify-end gap-2">
-                                <button 
-                                    onClick={() => handleEditClick(member)}
-                                    className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all" 
-                                    title="Edit Role"
-                                >
-                                    <Icons.Settings size={16} />
-                                </button>
-                                {member.status === 'active' ? (
-                                    <button 
-                                        onClick={() => handleStatusChange(member.id, 'inactive')}
-                                        className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all" 
-                                        title="Deactivate User"
-                                    >
-                                        <Icons.Lock size={16} />
-                                    </button>
-                                ) : (
-                                    <button 
-                                        onClick={() => handleStatusChange(member.id, 'active')}
-                                        className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all" 
-                                        title="Activate User"
-                                    >
-                                        <Icons.CheckCircle2 size={16} />
-                                    </button>
-                                )}
-                                <button 
-                                    onClick={() => handleDelete(member.id)}
-                                    className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all" 
-                                    title="Delete User"
-                                >
-                                    <Icons.LogOut size={16} />
-                                </button>
-                            </div>
-                        </td>
-                    </tr>
-                ))}
-            </tbody>
-        </table>
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[760px] text-left border-collapse">
+              <thead>
+                  <tr className="bg-slate-50/50 border-b border-slate-100">
+                      <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">User</th>
+                      <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Role</th>
+                      <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Department</th>
+                      <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider">Status</th>
+                      <th className="px-6 py-4 text-xs font-bold text-slate-500 uppercase tracking-wider text-right">Actions</th>
+                  </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                  {filteredMembers.map((member) => (
+                      <tr key={member.id} className="hover:bg-slate-50/80 transition-colors group">
+                          <td className="px-6 py-4">
+                              <div className="flex items-center gap-3">
+                                  <div className="w-10 h-10 rounded-full bg-gradient-to-br from-blue-100 to-indigo-100 text-blue-700 flex items-center justify-center font-bold text-sm border border-white shadow-sm">
+                                      {member.name.split(' ').map(n => n[0]).join('')}
+                                  </div>
+                                  <div>
+                                      <h4 className="text-sm font-bold text-slate-800">{member.name}</h4>
+                                      <p className="text-xs text-slate-500">{member.email}</p>
+                                  </div>
+                              </div>
+                          </td>
+                          <td className="px-6 py-4">
+                              <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-slate-100 w-fit border border-slate-200">
+                                  {getRoleIcon(member.role)}
+                                  <span className="text-xs font-bold text-slate-700">{member.role}</span>
+                              </div>
+                          </td>
+                          <td className="px-6 py-4">
+                              <span className="text-sm text-slate-600 font-medium">{member.department}</span>
+                          </td>
+                          <td className="px-6 py-4">
+                              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border ${getStatusColor(member.status)}`}>
+                                  <span className={`w-1.5 h-1.5 rounded-full ${member.status === 'active' ? 'bg-emerald-500' : member.status === 'invited' ? 'bg-amber-500' : 'bg-slate-400'}`}></span>
+                                  <span className="capitalize">{member.status}</span>
+                              </span>
+                              <div className="text-[10px] text-slate-400 mt-1 pl-1">
+                                  {member.status === 'active' ? `Active ${member.lastActive}` : ''}
+                              </div>
+                          </td>
+                          <td className="px-6 py-4 text-right">
+                              <div className="flex items-center justify-end gap-2">
+                                  <button 
+                                      onClick={() => handleEditClick(member)}
+                                      className="p-2 text-slate-400 hover:text-blue-600 hover:bg-blue-50 rounded-lg transition-all" 
+                                      title="Edit Role"
+                                  >
+                                      <Icons.Settings size={16} />
+                                  </button>
+                                  {member.status === 'active' ? (
+                                      <button 
+                                          onClick={() => handleStatusChange(member.id, 'inactive')}
+                                          className="p-2 text-slate-400 hover:text-amber-600 hover:bg-amber-50 rounded-lg transition-all" 
+                                          title="Deactivate User"
+                                      >
+                                          <Icons.Lock size={16} />
+                                      </button>
+                                  ) : (
+                                      <button 
+                                          onClick={() => handleStatusChange(member.id, 'active')}
+                                          className="p-2 text-slate-400 hover:text-emerald-600 hover:bg-emerald-50 rounded-lg transition-all" 
+                                          title="Activate User"
+                                      >
+                                          <Icons.CheckCircle2 size={16} />
+                                      </button>
+                                  )}
+                                  <button 
+                                      onClick={() => handleDelete(member.id)}
+                                      className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-all" 
+                                      title="Delete User"
+                                  >
+                                      <Icons.LogOut size={16} />
+                                  </button>
+                              </div>
+                          </td>
+                      </tr>
+                  ))}
+              </tbody>
+          </table>
+        </div>
         
         {filteredMembers.length === 0 && (
             <div className="p-8 text-center text-slate-500">
