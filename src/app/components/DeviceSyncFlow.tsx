@@ -1,7 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toast } from 'sonner';
+import { CloudOff, TriangleAlert } from 'lucide-react';
 import { Icons } from './Icons';
+import { getIsOnline, isSimulated, useOnlineStatus } from './OfflineBanner';
 import type { ConnectedDevice } from './DeviceStatusCard';
 import minutexNoteImage from '../../assets/minutex-note/2_minutex_layar_nyala.png';
 
@@ -17,9 +19,16 @@ export interface DeviceRecording {
 // Simulated transfer speed (MB per second) and progress tick
 const TRANSFER_MB_PER_SEC = 0.9;
 const TICK_MS = 100;
+// `?simulate=sync-failed`: affected recordings fail once at this percentage
+const SIM_FAIL_PCT = 35;
 
-// list -> syncing -> done
+// list -> syncing -> done (done may list recordings that failed, each with Retry)
 type Phase = 'list' | 'syncing' | 'done';
+
+const FAIL_REASON = {
+  offline: "You're offline. It's still on the device.",
+  device: "Lost the connection to the device. It's still on the device.",
+} as const;
 
 interface DeviceSyncFlowProps {
   isOpen: boolean;
@@ -53,6 +62,11 @@ export function DeviceSyncFlow({ isOpen, device, recordings, onClose, onSynced, 
   const [queue, setQueue] = useState<DeviceRecording[]>([]);
   const [doneIds, setDoneIds] = useState<string[]>([]);
   const [currentPct, setCurrentPct] = useState(0);
+  // Recordings that couldn't be copied, with the reason shown on the row
+  const [failed, setFailed] = useState<Record<string, string>>({});
+  // `?simulate=sync-failed` fails each affected recording only once, so Retry succeeds
+  const simFailedOnce = useRef(new Set<string>());
+  const online = useOnlineStatus();
   const callbacks = useRef({ onSynced });
   callbacks.current = { onSynced };
 
@@ -64,19 +78,43 @@ export function DeviceSyncFlow({ isOpen, device, recordings, onClose, onSynced, 
     setQueue([]);
     setDoneIds([]);
     setCurrentPct(0);
+    setFailed({});
+    simFailedOnce.current = new Set();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen]);
 
-  const current = phase === 'syncing' ? queue[doneIds.length] : undefined;
+  const current =
+    phase === 'syncing' ? queue.find((r) => !doneIds.includes(r.id) && !(r.id in failed)) : undefined;
+  const failedCount = queue.filter((r) => r.id in failed).length;
 
   // Copy the queue one recording at a time
   useEffect(() => {
     if (!current) return;
     const step = (100 / (current.sizeMb / TRANSFER_MB_PER_SEC)) * (TICK_MS / 1000);
+    const index = queue.findIndex((r) => r.id === current.id);
+    // Simulated failure hits every other recording (or the only one)
+    const simFail =
+      isSimulated('sync-failed') &&
+      !simFailedOnce.current.has(current.id) &&
+      (queue.length === 1 || index % 2 === 1);
     let pct = 0;
     setCurrentPct(0);
+    const fail = (reason: string) => {
+      window.clearInterval(id);
+      simFailedOnce.current.add(current.id);
+      setFailed((f) => ({ ...f, [current.id]: reason }));
+    };
     const id = window.setInterval(() => {
+      if (!getIsOnline()) {
+        fail(FAIL_REASON.offline);
+        return;
+      }
       pct = Math.min(pct + step, 100);
+      if (simFail && pct >= SIM_FAIL_PCT) {
+        setCurrentPct(pct);
+        fail(FAIL_REASON.device);
+        return;
+      }
       setCurrentPct(pct);
       if (pct >= 100) {
         window.clearInterval(id);
@@ -85,12 +123,13 @@ export function DeviceSyncFlow({ isOpen, device, recordings, onClose, onSynced, 
       }
     }, TICK_MS);
     return () => window.clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [current]);
 
-  // Whole batch copied
+  // Whole batch attempted
   useEffect(() => {
-    if (phase === 'syncing' && queue.length && doneIds.length === queue.length) setPhase('done');
-  }, [phase, doneIds.length, queue.length]);
+    if (phase === 'syncing' && queue.length && doneIds.length + failedCount === queue.length) setPhase('done');
+  }, [phase, doneIds.length, failedCount, queue.length]);
 
   if (!isOpen) return null;
 
@@ -98,7 +137,9 @@ export function DeviceSyncFlow({ isOpen, device, recordings, onClose, onSynced, 
   const selectedCount = recordings.filter((r) => selected.has(r.id)).length;
   const selectedMb = recordings.filter((r) => selected.has(r.id)).reduce((sum, r) => sum + r.sizeMb, 0);
   const allSelected = recordings.length > 0 && selectedCount === recordings.length;
-  const overallPct = queue.length ? ((doneIds.length + currentPct / 100) / queue.length) * 100 : 0;
+  const overallPct = queue.length
+    ? ((doneIds.length + failedCount + (current ? currentPct / 100 : 0)) / queue.length) * 100
+    : 0;
 
   const toggle = (id: string) =>
     setSelected((prev) => {
@@ -112,9 +153,22 @@ export function DeviceSyncFlow({ isOpen, device, recordings, onClose, onSynced, 
 
   const startSync = () => {
     const batch = recordings.filter((r) => selected.has(r.id));
-    if (!batch.length) return;
+    if (!batch.length || !getIsOnline()) return;
     setQueue(batch);
     setDoneIds([]);
+    setFailed({});
+    setPhase('syncing');
+  };
+
+  // Retried recordings go to the back of the queue so an in-progress copy isn't interrupted
+  const retry = (ids: string[]) => {
+    if (!ids.length || !getIsOnline()) return;
+    setFailed((f) => {
+      const next = { ...f };
+      ids.forEach((id) => delete next[id]);
+      return next;
+    });
+    setQueue((q) => [...q.filter((r) => !ids.includes(r.id)), ...q.filter((r) => ids.includes(r.id))]);
     setPhase('syncing');
   };
 
@@ -125,8 +179,9 @@ export function DeviceSyncFlow({ isOpen, device, recordings, onClose, onSynced, 
         ? `Sync stopped. ${doneIds.length} of ${queue.length} recordings synced.`
         : 'Sync stopped'
     );
-    setPhase(doneIds.length ? 'done' : 'list');
-    if (!doneIds.length) setQueue([]);
+    const keepResults = doneIds.length > 0 || failedCount > 0;
+    setPhase(keepResults ? 'done' : 'list');
+    if (!keepResults) setQueue([]);
   };
 
   const finish = () => {
@@ -148,7 +203,7 @@ export function DeviceSyncFlow({ isOpen, device, recordings, onClose, onSynced, 
         <button
           onClick={phase === 'syncing' ? stopSync : finish}
           aria-label="Back"
-          className="p-2 rounded-xl text-slate-700 hover:bg-slate-100 transition-colors"
+          className="min-w-11 min-h-11 flex items-center justify-center p-2 rounded-xl text-slate-700 hover:bg-slate-100 transition-colors"
         >
           <Icons.ChevronLeft size={26} />
         </button>
@@ -156,7 +211,7 @@ export function DeviceSyncFlow({ isOpen, device, recordings, onClose, onSynced, 
         <span className="inline-flex items-center gap-2 pl-1.5 pr-3 py-1.5 rounded-full bg-slate-100 text-xs font-bold text-slate-600">
           <img src={minutexNoteImage} alt="" className="w-6 h-6 object-contain mix-blend-multiply scale-125" />
           {device.name}
-          <span className="inline-flex items-center gap-0.5 font-medium text-slate-400">
+          <span className="inline-flex items-center gap-0.5 font-medium text-slate-500">
             <Icons.BatteryMedium size={13} />
             {device.battery}%
           </span>
@@ -165,7 +220,15 @@ export function DeviceSyncFlow({ isOpen, device, recordings, onClose, onSynced, 
 
       <div className="px-5 shrink-0">
         <h1 className="text-[28px] font-bold text-slate-900 tracking-tight mt-2">
-          {phase === 'list' ? 'Sync recordings' : phase === 'syncing' ? 'Syncing…' : 'Sync complete'}
+          {phase === 'list'
+            ? 'Sync recordings'
+            : phase === 'syncing'
+            ? 'Syncing…'
+            : failedCount
+            ? doneIds.length
+              ? 'Partly synced'
+              : "Sync didn't finish"
+            : 'Sync complete'}
         </h1>
         <p className="mt-1 text-sm text-slate-500" aria-live="polite">
           {phase === 'list' &&
@@ -173,10 +236,25 @@ export function DeviceSyncFlow({ isOpen, device, recordings, onClose, onSynced, 
               ? `${recordings.length} recording${recordings.length > 1 ? 's' : ''} on your ${device.name} not in the app yet.`
               : `Everything on your ${device.name} is already in the app.`)}
           {phase === 'syncing' &&
-            `Copying ${Math.min(doneIds.length + 1, queue.length)} of ${queue.length}. Keep the device nearby.`}
+            `Copying ${Math.min(doneIds.length + failedCount + 1, queue.length)} of ${queue.length}. Keep the device nearby.`}
           {phase === 'done' &&
-            `${doneIds.length} recording${doneIds.length > 1 ? 's' : ''} copied. Notes are ready to view.`}
+            (failedCount
+              ? `${doneIds.length} of ${queue.length} copied.`
+              : `${doneIds.length} recording${doneIds.length > 1 ? 's' : ''} copied. Notes are ready to view.`)}
         </p>
+
+        {failedCount > 0 && (
+          <div role="alert" className="mt-4 flex items-start gap-3 rounded-2xl bg-red-50 p-3.5">
+            <TriangleAlert size={18} className="mt-0.5 shrink-0 text-red-600" aria-hidden="true" />
+            <p className="text-xs leading-relaxed text-red-800">
+              <span className="font-bold">
+                {failedCount} recording{failedCount > 1 ? 's' : ''} couldn't sync.
+              </span>{' '}
+              {failedCount > 1 ? "They're" : "It's"} still safe on your {device.name}.{' '}
+              {online ? 'Tap Retry to try again.' : 'Reconnect to the internet, then retry.'}
+            </p>
+          </div>
+        )}
 
         {phase === 'syncing' && (
           <div className="mt-4 h-2 rounded-full bg-slate-100 overflow-hidden">
@@ -190,7 +268,7 @@ export function DeviceSyncFlow({ isOpen, device, recordings, onClose, onSynced, 
         {phase === 'list' && recordings.length > 0 && (
           <button
             onClick={toggleAll}
-            className="mt-4 text-sm font-bold text-[#0061FF]"
+            className="mt-2 -ml-2 min-h-11 px-2 text-sm font-bold text-[#0061FF]"
           >
             {allSelected ? 'Deselect all' : 'Select all'}
           </button>
@@ -216,8 +294,9 @@ export function DeviceSyncFlow({ isOpen, device, recordings, onClose, onSynced, 
             const isDone = doneIds.includes(rec.id);
             const isCurrent = current?.id === rec.id;
             const isChecked = selected.has(rec.id);
+            const failReason = failed[rec.id];
             const meta = (
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-slate-500 mt-0.5">
                 {formatDate(rec.date)} · {formatDuration(rec.seconds)} · {rec.sizeMb.toFixed(1)} MB
               </p>
             );
@@ -245,15 +324,26 @@ export function DeviceSyncFlow({ isOpen, device, recordings, onClose, onSynced, 
             }
 
             return (
-              <li key={rec.id} className="rounded-2xl border border-slate-200 p-3.5">
+              <li
+                key={rec.id}
+                className={`rounded-2xl border p-3.5 ${failReason ? 'border-red-200 bg-red-50/40' : 'border-slate-200'}`}
+              >
                 <div className="flex items-center gap-3">
                   <span
                     className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
-                      isDone ? 'bg-emerald-50 text-emerald-600' : isCurrent ? 'bg-blue-50 text-[#0061FF]' : 'bg-slate-100 text-slate-400'
+                      isDone
+                        ? 'bg-emerald-50 text-emerald-600'
+                        : failReason
+                        ? 'bg-red-50 text-red-600'
+                        : isCurrent
+                        ? 'bg-blue-50 text-[#0061FF]'
+                        : 'bg-slate-100 text-slate-500'
                     }`}
                   >
                     {isDone ? (
                       <Icons.Check size={18} />
+                    ) : failReason ? (
+                      <TriangleAlert size={18} aria-hidden="true" />
                     ) : isCurrent ? (
                       <span className="w-4 h-4 border-2 border-blue-200 border-t-[#0061FF] rounded-full animate-spin" />
                     ) : (
@@ -263,11 +353,23 @@ export function DeviceSyncFlow({ isOpen, device, recordings, onClose, onSynced, 
                   <div className="min-w-0 flex-1">
                     <p className="text-sm font-bold text-slate-800 truncate">{rec.title}</p>
                     {meta}
+                    {failReason && <p className="text-xs font-semibold text-red-700 mt-1">Couldn't sync. {failReason}</p>}
                   </div>
+                  {failReason && (
+                    <button
+                      onClick={() => retry([rec.id])}
+                      disabled={!online}
+                      aria-label={`Retry syncing ${rec.title}`}
+                      className="shrink-0 min-h-11 inline-flex items-center gap-1.5 px-3.5 rounded-full border border-red-200 bg-white text-red-700 text-xs font-bold hover:bg-red-50 disabled:border-slate-200 disabled:text-slate-500 disabled:bg-slate-50"
+                    >
+                      <Icons.RefreshCw size={13} aria-hidden="true" />
+                      Retry
+                    </button>
+                  )}
                   {isDone && phase === 'done' && (
                     <button
                       onClick={() => onOpenRecording(rec)}
-                      className="shrink-0 px-3 py-1.5 rounded-full bg-blue-50 text-[#0061FF] text-xs font-bold"
+                      className="shrink-0 min-h-11 px-3.5 rounded-full bg-blue-50 text-[#0061FF] text-xs font-bold"
                     >
                       View notes
                     </button>
@@ -280,11 +382,11 @@ export function DeviceSyncFlow({ isOpen, device, recordings, onClose, onSynced, 
                       {Math.floor(currentPct)}%
                     </span>
                   )}
-                  {!isDone && !isCurrent && phase === 'syncing' && (
-                    <span className="shrink-0 text-xs font-medium text-slate-400">Waiting</span>
+                  {!isDone && !isCurrent && !failReason && phase === 'syncing' && (
+                    <span className="shrink-0 text-xs font-medium text-slate-500">Waiting</span>
                   )}
-                  {!isDone && phase === 'done' && (
-                    <span className="shrink-0 text-xs font-medium text-slate-400">Not synced</span>
+                  {!isDone && !failReason && phase === 'done' && (
+                    <span className="shrink-0 text-xs font-medium text-slate-500">Not synced</span>
                   )}
                 </div>
                 {isCurrent && (
@@ -304,17 +406,28 @@ export function DeviceSyncFlow({ isOpen, device, recordings, onClose, onSynced, 
           <>
             <button
               onClick={startSync}
-              disabled={!selectedCount}
-              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#0061FF] text-white text-sm font-bold shadow-lg shadow-[#0061FF]/15 hover:bg-[#0052d6] disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none transition-colors"
+              disabled={!selectedCount || !online}
+              aria-describedby="sync-footnote"
+              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#0061FF] text-white text-sm font-bold shadow-lg shadow-[#0061FF]/15 hover:bg-[#0052d6] disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none transition-colors"
             >
               <Icons.RefreshCw size={16} />
               {selectedCount
                 ? `Sync ${selectedCount} recording${selectedCount > 1 ? 's' : ''} · ${selectedMb.toFixed(1)} MB`
                 : 'Select recordings to sync'}
             </button>
-            <p className="mt-2 text-center text-[11px] text-slate-400">
-              Recordings stay on the device after syncing.
-            </p>
+            {online ? (
+              <p id="sync-footnote" className="mt-2 text-center text-[11px] text-slate-500">
+                Recordings stay on the device after syncing.
+              </p>
+            ) : (
+              <p
+                id="sync-footnote"
+                className="mt-2 flex items-center justify-center gap-1.5 text-center text-xs font-semibold text-amber-800"
+              >
+                <CloudOff size={14} aria-hidden="true" className="shrink-0" />
+                You're offline. Connect to sync; recordings stay safe on the device.
+              </p>
+            )}
           </>
         )}
         {phase === 'list' && recordings.length === 0 && (
@@ -330,7 +443,31 @@ export function DeviceSyncFlow({ isOpen, device, recordings, onClose, onSynced, 
             Stop sync
           </button>
         )}
-        {phase === 'done' && (
+        {phase === 'done' && failedCount > 0 && (
+          <>
+            <button
+              onClick={() => retry(queue.filter((r) => r.id in failed).map((r) => r.id))}
+              disabled={!online}
+              aria-describedby={!online ? 'retry-offline-note' : undefined}
+              className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#0061FF] text-white text-sm font-bold shadow-lg shadow-[#0061FF]/15 hover:bg-[#0052d6] disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none transition-colors"
+            >
+              <Icons.RefreshCw size={16} aria-hidden="true" />
+              {failedCount > 1 ? `Retry ${failedCount} recordings` : 'Retry sync'}
+            </button>
+            {!online && (
+              <p id="retry-offline-note" className="mt-2 text-center text-xs text-slate-600">
+                Connect to Wi-Fi or mobile data to retry.
+              </p>
+            )}
+            <button
+              onClick={finish}
+              className="w-full mt-2 py-3 rounded-xl border border-slate-200 text-slate-700 text-sm font-bold hover:bg-slate-50"
+            >
+              {doneIds.length ? 'Done' : 'Close'}
+            </button>
+          </>
+        )}
+        {phase === 'done' && failedCount === 0 && (
           <button
             onClick={finish}
             className="w-full py-3.5 rounded-xl bg-[#0061FF] text-white text-sm font-bold shadow-lg shadow-[#0061FF]/15 hover:bg-[#0052d6]"

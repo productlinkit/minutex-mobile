@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { CloudOff, FileX } from 'lucide-react';
 import { Icons } from './Icons';
+import { getIsOnline, useOnlineStatus } from './OfflineBanner';
 
 interface NewMeetingSheetProps {
   isOpen: boolean;
@@ -11,6 +13,28 @@ interface NewMeetingSheetProps {
 
 type Step = 'choose' | 'online';
 
+// Largest file the upload accepts
+const MAX_UPLOAD_MB = 500;
+// Fallback when the browser reports no MIME type
+const MEDIA_EXTENSIONS = /\.(mp3|m4a|wav|aac|ogg|oga|opus|flac|webm|weba|amr|aiff?|wma|3gp|mp4|m4v|mov|mkv|avi)$/i;
+
+const formatMb = (bytes: number) => {
+  const mb = bytes / (1024 * 1024);
+  return mb >= 1024 ? `${(mb / 1024).toFixed(1)} GB` : `${Math.round(mb)} MB`;
+};
+
+/** Friendly reason a file can't be uploaded, or null when it's fine. */
+const uploadProblem = (file: File): string | null => {
+  const isMedia = /^(audio|video)\//.test(file.type) || (!file.type && MEDIA_EXTENSIONS.test(file.name));
+  if (!isMedia) {
+    return `"${file.name}" isn't an audio or video file. Choose a recording like MP3, M4A, WAV, or MP4.`;
+  }
+  if (file.size > MAX_UPLOAD_MB * 1024 * 1024) {
+    return `"${file.name}" is ${formatMb(file.size)}. Files can be up to ${MAX_UPLOAD_MB} MB, so trim it or split it into parts.`;
+  }
+  return null;
+};
+
 const MEETING_URL = /^(https?:\/\/)?([\w-]+\.)*(zoom\.us|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com)\/\S+/i;
 
 /** Bottom sheet opened from the center nav button: pick how to capture a meeting. */
@@ -18,6 +42,9 @@ export function NewMeetingSheet({ isOpen, onClose, onInPerson, onOnline, onUploa
   const [step, setStep] = useState<Step>('choose');
   const [url, setUrl] = useState('');
   const [touched, setTouched] = useState(false);
+  // Inline problem shown under the options (offline, or a rejected file)
+  const [notice, setNotice] = useState<{ kind: 'offline' | 'file'; text: string } | null>(null);
+  const online = useOnlineStatus();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   // Start fresh every time the sheet opens
@@ -26,8 +53,14 @@ export function NewMeetingSheet({ isOpen, onClose, onInPerson, onOnline, onUploa
       setStep('choose');
       setUrl('');
       setTouched(false);
+      setNotice(null);
     }
   }, [isOpen]);
+
+  // Clear the offline notice once the connection is back
+  useEffect(() => {
+    if (online && notice?.kind === 'offline') setNotice(null);
+  }, [online, notice]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -55,10 +88,20 @@ export function NewMeetingSheet({ isOpen, onClose, onInPerson, onOnline, onUploa
     {
       id: 'online',
       label: 'Online',
-      hint: 'Minutex joins your Zoom, Google Meet, or Teams call',
+      hint: online ? 'Minutex joins your Zoom, Google Meet, or Teams call' : 'Needs an internet connection',
       icon: <Icons.Video size={20} />,
       tone: 'bg-violet-50 text-violet-600',
-      onClick: () => setStep('online'),
+      onClick: () => {
+        if (!getIsOnline()) {
+          setNotice({
+            kind: 'offline',
+            text: "You're offline. Minutex needs a connection to join an online call. Reconnect and try again, or record in person instead.",
+          });
+          return;
+        }
+        setNotice(null);
+        setStep('online');
+      },
     },
     {
       id: 'upload',
@@ -66,7 +109,10 @@ export function NewMeetingSheet({ isOpen, onClose, onInPerson, onOnline, onUploa
       hint: 'Turn an audio or video file into notes',
       icon: <Icons.Upload size={20} />,
       tone: 'bg-emerald-50 text-emerald-600',
-      onClick: () => fileInputRef.current?.click(),
+      onClick: () => {
+        setNotice(null);
+        fileInputRef.current?.click();
+      },
     },
   ];
 
@@ -74,6 +120,12 @@ export function NewMeetingSheet({ isOpen, onClose, onInPerson, onOnline, onUploa
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    const problem = uploadProblem(file);
+    if (problem) {
+      setNotice({ kind: 'file', text: problem });
+      return;
+    }
+    setNotice(null);
     onClose();
     onUpload(file);
   };
@@ -81,7 +133,7 @@ export function NewMeetingSheet({ isOpen, onClose, onInPerson, onOnline, onUploa
   const submitOnline = (e: React.FormEvent) => {
     e.preventDefault();
     setTouched(true);
-    if (!isValidUrl) return;
+    if (!isValidUrl || !getIsOnline()) return;
     onClose();
     onOnline(url.trim());
   };
@@ -104,7 +156,7 @@ export function NewMeetingSheet({ isOpen, onClose, onInPerson, onOnline, onUploa
               <button
                 onClick={onClose}
                 aria-label="Close"
-                className="p-2 -mr-2 rounded-full text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                className="w-11 h-11 -mr-2 flex items-center justify-center rounded-full text-slate-500 hover:bg-slate-100 hover:text-slate-700"
               >
                 <Icons.X size={18} />
               </button>
@@ -122,12 +174,50 @@ export function NewMeetingSheet({ isOpen, onClose, onInPerson, onOnline, onUploa
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-bold text-slate-800">{opt.label}</span>
-                    <span className="block text-xs text-slate-400 leading-snug">{opt.hint}</span>
+                    <span
+                      className={`block text-xs leading-snug ${
+                        opt.id === 'online' && !online ? 'text-amber-700 font-semibold' : 'text-slate-500'
+                      }`}
+                    >
+                      {opt.hint}
+                    </span>
                   </span>
                   <Icons.ChevronRight size={16} className="text-slate-300 shrink-0" />
                 </button>
               ))}
             </div>
+
+            {notice && (
+              <div
+                role="alert"
+                className={`mt-3 flex items-start gap-3 rounded-2xl p-3.5 ${
+                  notice.kind === 'offline' ? 'bg-amber-50' : 'bg-red-50'
+                }`}
+              >
+                {notice.kind === 'offline' ? (
+                  <CloudOff size={18} className="mt-0.5 shrink-0 text-amber-700" aria-hidden="true" />
+                ) : (
+                  <FileX size={18} className="mt-0.5 shrink-0 text-red-600" aria-hidden="true" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p
+                    className={`text-xs leading-relaxed break-words ${
+                      notice.kind === 'offline' ? 'text-amber-900' : 'text-red-800'
+                    }`}
+                  >
+                    {notice.text}
+                  </p>
+                  {notice.kind === 'file' && (
+                    <button
+                      onClick={() => fileInputRef.current?.click()}
+                      className="mt-1 -ml-2 min-h-11 px-2 text-xs font-bold text-red-700 underline underline-offset-2"
+                    >
+                      Choose another file
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
 
             <input ref={fileInputRef} type="file" accept="audio/*,video/*" className="hidden" onChange={handleFile} />
           </>
@@ -138,14 +228,14 @@ export function NewMeetingSheet({ isOpen, onClose, onInPerson, onOnline, onUploa
                 type="button"
                 onClick={() => setStep('choose')}
                 aria-label="Back"
-                className="p-2 -ml-2 rounded-full text-slate-500 hover:bg-slate-100"
+                className="w-11 h-11 -ml-2 flex items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"
               >
                 <Icons.ArrowLeft size={18} />
               </button>
               <h2 className="text-lg font-bold text-slate-800">Join an online meeting</h2>
             </div>
 
-            <label htmlFor="meeting-url" className="block px-1 mb-1.5 text-xs font-bold text-slate-400 uppercase tracking-wider">
+            <label htmlFor="meeting-url" className="block px-1 mb-1.5 text-xs font-bold text-slate-500 uppercase tracking-wider">
               Meeting link
             </label>
             <input
@@ -158,19 +248,33 @@ export function NewMeetingSheet({ isOpen, onClose, onInPerson, onOnline, onUploa
               onBlur={() => setTouched(true)}
               placeholder="https://zoom.us/j/…"
               aria-invalid={touched && !isValidUrl}
-              className={`w-full px-4 py-3 bg-slate-50 border rounded-xl text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition-all ${
+              aria-describedby="meeting-url-hint"
+              className={`w-full px-4 py-3 bg-slate-50 border rounded-xl text-sm font-medium text-slate-800 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-400 transition-all ${
                 touched && url && !isValidUrl ? 'border-red-300' : 'border-slate-200'
               }`}
             />
-            <p className={`mt-1.5 px-1 text-xs ${touched && url && !isValidUrl ? 'text-red-500' : 'text-slate-400'}`}>
+            <p
+              id="meeting-url-hint"
+              role={touched && url && !isValidUrl ? 'alert' : undefined}
+              className={`mt-1.5 px-1 text-xs ${touched && url && !isValidUrl ? 'text-red-600' : 'text-slate-500'}`}
+            >
               {touched && url && !isValidUrl
                 ? 'Use a Zoom, Google Meet, or Microsoft Teams link.'
                 : 'Paste a Zoom, Google Meet, or Microsoft Teams link.'}
             </p>
 
+            {!online && (
+              <div role="alert" className="mt-3 flex items-start gap-3 rounded-2xl bg-amber-50 p-3.5">
+                <CloudOff size={18} className="mt-0.5 shrink-0 text-amber-700" aria-hidden="true" />
+                <p className="text-xs leading-relaxed text-amber-900">
+                  You're offline. Minutex can join the call once you're connected again.
+                </p>
+              </div>
+            )}
+
             <button
               type="submit"
-              disabled={!url.trim()}
+              disabled={!url.trim() || !online}
               className="mt-4 w-full flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#0061FF] text-white text-sm font-bold shadow-lg shadow-[#0061FF]/15 hover:bg-[#0052d6] disabled:opacity-50 transition-all"
             >
               <Icons.Sparkles size={16} />

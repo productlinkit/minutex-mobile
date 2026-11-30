@@ -12,6 +12,8 @@ export function MobileColumn() {
       <iframe
         src={window.location.href}
         title="Minutex"
+        // The app records meetings, so the frame must be allowed to use the mic
+        allow="microphone; clipboard-write"
         className="block h-full border-0 bg-white shadow-[0_0_24px_rgba(15,23,42,0.08)]"
         style={{ width: MOBILE_COLUMN_WIDTH, maxWidth: '100%' }}
       />

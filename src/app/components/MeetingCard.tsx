@@ -2,7 +2,7 @@ import React from 'react';
 import { Icons } from './Icons';
 import { format } from 'date-fns';
 import type { MeetingStatus } from '../data/mockData';
-import mindmapImage from '../../imports/image-2.png';
+import { MindMapThumbnail } from './MindMapThumbnail';
 
 interface Meeting {
   id: string;
@@ -60,9 +60,8 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
   const StatusIcon = cfg.Icon;
 
   return (
-    <div
-      onClick={onClick}
-      className="group flex flex-col gap-3 p-4 rounded-2xl bg-white border border-transparent shadow-[0_2px_10px_rgb(0,0,0,0.02)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:border-blue-100 transition-all cursor-pointer"
+    <article
+      className="group relative flex flex-col gap-3 p-4 rounded-2xl bg-white border border-transparent shadow-[0_2px_10px_rgb(0,0,0,0.02)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:border-blue-100 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#0061FF] transition-all cursor-pointer"
     >
       {/* Top: project, status, title and meta */}
       <div>
@@ -83,8 +82,15 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
             </span>
           </div>
 
-          <h4 className="font-bold text-slate-800 group-hover:text-[#0061FF] transition-colors text-base leading-snug truncate">
-            {title}
+          <h4 className="font-bold text-slate-800 group-hover:text-[#0061FF] transition-colors text-base leading-snug">
+            {/* The title is the card's real control; its ::after stretches over the whole card */}
+            <button
+              type="button"
+              onClick={onClick}
+              className="block w-full truncate text-left focus:outline-none after:absolute after:inset-0 after:rounded-2xl after:content-['']"
+            >
+              {title}
+            </button>
           </h4>
 
           {/* Meta line: date, time, duration and owner in one row */}
@@ -121,12 +127,11 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
         )}
 
         {/* Mindmap thumbnail; a placeholder while notes aren't ready */}
-        <div className="shrink-0 w-24 aspect-[4/3] rounded-xl overflow-hidden border border-slate-100 bg-slate-50 flex items-center justify-center">
+        <div className="shrink-0 w-24 aspect-[4/3] rounded-xl overflow-hidden border border-slate-100 bg-white flex items-center justify-center">
           {status === 'completed' ? (
-            <img
-              src={mindmapImage}
-              alt="Meeting mind map"
-              className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
+            <MindMapThumbnail
+              seed={meeting.id}
+              className="w-full h-full p-1 group-hover:scale-105 transition-transform duration-500"
             />
           ) : status === 'processing' ? (
             <Icons.Sparkles size={20} className="text-amber-400 animate-pulse" />
@@ -174,6 +179,6 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
           </div>
         )}
       </div>
-    </div>
+    </article>
   );
 }

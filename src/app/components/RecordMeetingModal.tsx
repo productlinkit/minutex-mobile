@@ -20,7 +20,7 @@ export function RecordMeetingModal({ isOpen, onClose, onFinish }: RecordMeetingM
   const [isUploading, setIsUploading] = useState(false);
 
   useEffect(() => {
-    let interval: NodeJS.Timeout;
+    let interval: ReturnType<typeof setInterval>;
     if (isOpen && isRecording) {
       interval = setInterval(() => {
         setDuration(prev => prev + 1);

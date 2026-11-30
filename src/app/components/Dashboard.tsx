@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import { format } from 'date-fns';
 import { Icons } from './Icons';
 import { meetings } from '../data/mockData';
 import { AnimatedBot } from './AnimatedBot';
@@ -30,9 +31,21 @@ interface DashboardProps {
   /** Recordings waiting on the device */
   devicePendingCount?: number;
   onSyncDevice?: () => void;
+  /** Opens My Meetings, optionally with a search query */
+  onViewAll?: (query?: string) => void;
+  /** Last meeting the user opened, shown under "Last viewed" */
+  lastOpenedMeetingId?: string | null;
 }
 
-export function Dashboard({ onSelectMeeting, activeMeeting, onOpenTranscript, onStopRecording, onStartInPerson, onStartOnline, onStartTour, onOpenRecordFlow, launcherMode, onLauncherModeChange, pairedDevice, deviceStatus = 'disconnected', onConnectDevice, onForgetDevice, onDisconnectDevice, onRecordWithDevice, devicePendingCount = 0, onSyncDevice }: DashboardProps) {
+export function Dashboard({ onSelectMeeting, activeMeeting, onOpenTranscript, onStopRecording, onStartInPerson, onStartOnline, onStartTour, onOpenRecordFlow, launcherMode, onLauncherModeChange, pairedDevice, deviceStatus = 'disconnected', onConnectDevice, onForgetDevice, onDisconnectDevice, onRecordWithDevice, devicePendingCount = 0, onSyncDevice, onViewAll, lastOpenedMeetingId }: DashboardProps) {
+  const [query, setQuery] = useState('');
+  const lastMeeting = lastOpenedMeetingId ? meetings.find((m) => m.id === lastOpenedMeetingId) : undefined;
+
+  const submitSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    onViewAll?.(query.trim());
+  };
+
   return (
     <div className="flex-1 overflow-y-auto bg-transparent p-4 sm:p-6 lg:p-8">
       <div className="mb-8 flex flex-wrap items-start justify-between gap-3">
@@ -127,10 +140,47 @@ export function Dashboard({ onSelectMeeting, activeMeeting, onOpenTranscript, on
         />
       )}
 
+      {/* Search jumps to My Meetings with the query applied */}
+      <form role="search" onSubmit={submitSearch} className="relative mb-6">
+        <Icons.Search size={18} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" aria-hidden="true" />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label="Search all meetings"
+          placeholder="Search meetings, people, topics…"
+          enterKeyHint="search"
+          className="w-full pl-10 pr-4 py-3 bg-white border border-slate-200 shadow-sm rounded-xl text-sm font-medium text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-blue-100/50 focus:border-blue-300 transition-all"
+        />
+      </form>
+
+      {lastMeeting && (
+        <section aria-labelledby="continue-heading" className="mb-8">
+          <h3 id="continue-heading" className="text-sm font-bold text-slate-500 uppercase tracking-wider mb-2 px-1">
+            Last viewed
+          </h3>
+          <button
+            onClick={() => onSelectMeeting(lastMeeting.id)}
+            className="w-full flex items-center gap-3 p-3.5 rounded-2xl bg-white shadow-sm text-left hover:shadow-md transition-shadow"
+          >
+            <span className="w-11 h-11 rounded-xl bg-blue-50 text-[#0061FF] flex items-center justify-center shrink-0">
+              <Icons.FileText size={20} aria-hidden="true" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-sm font-bold text-slate-800 truncate">{lastMeeting.meetingTitle}</span>
+              <span className="block text-xs text-slate-500 truncate">
+                {format(lastMeeting.date, 'MMM d')} · {lastMeeting.duration} · {lastMeeting.owner}
+              </span>
+            </span>
+            <span className="shrink-0 text-xs font-bold text-[#0061FF]">View</span>
+          </button>
+        </section>
+      )}
+
       <div data-tour="recent">
         <div className="flex items-center justify-between mb-6">
           <h3 className="text-xl font-bold text-slate-800">Recent Meetings</h3>
-          <button className="text-sm font-bold text-[#0061FF] hover:text-blue-700 bg-blue-50 px-3 py-1.5 rounded-lg transition-colors">View All</button>
+          <button onClick={() => onViewAll?.()} className="text-sm font-bold text-[#0061FF] hover:text-blue-700 bg-blue-50 px-3 py-2.5 rounded-lg transition-colors">View All</button>
         </div>
 
         <div className="space-y-4">

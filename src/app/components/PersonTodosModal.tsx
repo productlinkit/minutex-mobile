@@ -14,9 +14,11 @@ interface PersonTodosModalProps {
   personName: string;
   todos: Todo[];
   onSave: (todos: Todo[]) => void;
+  /** Rename this person everywhere in the meeting (speakers only) */
+  onRenamePerson?: () => void;
 }
 
-export function PersonTodosModal({ isOpen, onClose, personName, todos, onSave }: PersonTodosModalProps) {
+export function PersonTodosModal({ isOpen, onClose, personName, todos, onSave, onRenamePerson }: PersonTodosModalProps) {
   const [todoList, setTodoList] = useState<Todo[]>(todos);
   const [isAdding, setIsAdding] = useState(false);
   const [newTodoText, setNewTodoText] = useState('');
@@ -69,7 +71,21 @@ export function PersonTodosModal({ isOpen, onClose, personName, todos, onSave }:
               <Icons.CheckCircle2 size={20} />
             </div>
             <div>
-              <h3 className="text-xl font-bold text-slate-800">{personName}'s Tasks</h3>
+              <h3 className="text-xl font-bold text-slate-800">
+                {onRenamePerson ? (
+                  <button
+                    type="button"
+                    onClick={onRenamePerson}
+                    aria-label={`${personName}, rename`}
+                    className="underline decoration-dotted decoration-slate-400 underline-offset-4 hover:text-[#0061FF]"
+                  >
+                    {personName}
+                  </button>
+                ) : (
+                  personName
+                )}
+                's Tasks
+              </h3>
               <p className="text-sm text-slate-500">{todoList.length} task{todoList.length !== 1 ? 's' : ''} • {todoList.filter(t => t.done).length} completed</p>
             </div>
           </div>

@@ -1,6 +1,7 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { BottomNav, type BottomNavTab } from './components/BottomNav';
 import { NewMeetingSheet } from './components/NewMeetingSheet';
+import { OfflineBanner } from './components/OfflineBanner';
 import { MoreMenu } from './components/MoreMenu';
 import { Header } from './components/Header';
 import { Dashboard } from './components/Dashboard';
@@ -92,6 +93,17 @@ export default function App() {
   const [isMicRecordOpen, setIsMicRecordOpen] = useState(false);
   // Bottom sheet from the + button in the bottom nav
   const [isNewMeetingOpen, setIsNewMeetingOpen] = useState(false);
+  const [upgradeReturnTab, setUpgradeReturnTab] = useState('usage');
+  // Home search hands its query to My Meetings
+  const [meetingsQuery, setMeetingsQuery] = useState('');
+  // Last opened meeting, for "Continue where you left off" on Home
+  const [lastOpenedMeetingId, setLastOpenedMeetingId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem('minutex.lastMeeting');
+    } catch {
+      return null;
+    }
+  });
   const [deviceRecordings, setDeviceRecordings] = useState<DeviceRecording[]>(mockDeviceRecordings);
   // Details of the latest recording, shown on its meeting page
   const [lastRecording, setLastRecording] = useState<RecordingInfo | null>(null);
@@ -115,6 +127,9 @@ export default function App() {
   // Guided tour of the home screen. The launcher mode lives here so the tour
   // can switch tabs while it explains them.
   const [isTourOpen, setIsTourOpen] = useState(false);
+  // "Record your meeting" hint over the center nav button, once per login
+  const [showRecordHint, setShowRecordHint] = useState(false);
+  const recordHintShownRef = useRef(false);
   const [launcherMode, setLauncherMode] = useState<LauncherMode>('in-person');
   const tourSteps = useMemo(
     () => createHomeTourSteps({ onSelectLauncherMode: setLauncherMode }),
@@ -187,6 +202,7 @@ export default function App() {
   };
 
   const handleLogin = () => {
+    recordHintShownRef.current = false;
     setIsAuthenticated(true);
     toast.success("Welcome back, Alex!");
   };
@@ -275,6 +291,12 @@ export default function App() {
 
   const handleSelectMeeting = (id: string) => {
     setSelectedMeetingId(id);
+    setLastOpenedMeetingId(id);
+    try {
+      localStorage.setItem('minutex.lastMeeting', id);
+    } catch {
+      /* storage unavailable; the card just won't persist */
+    }
     setView('meeting');
     setShowTranscript(true); // Reset to showing transcript for normal meetings
   };
@@ -355,8 +377,31 @@ export default function App() {
     setActiveTab('members');
   };
 
+  // First visit to Home after signing in: point out the record button for a
+  // moment. Waits for the welcome tour so the two never overlap.
+  const isOnHome = isAuthenticated && view === 'dashboard' && activeTab === 'dashboard';
+  useEffect(() => {
+    if (!isOnHome || isTourOpen || recordHintShownRef.current) {
+      if (isTourOpen) setShowRecordHint(false);
+      return;
+    }
+    const show = window.setTimeout(() => {
+      recordHintShownRef.current = true;
+      setShowRecordHint(true);
+    }, 1200);
+    return () => window.clearTimeout(show);
+  }, [isOnHome, isTourOpen]);
+
+  useEffect(() => {
+    if (!showRecordHint) return;
+    const hide = window.setTimeout(() => setShowRecordHint(false), 2000);
+    return () => window.clearTimeout(hide);
+  }, [showRecordHint]);
+
   // Bottom nav and the More page both navigate through here
   const navigateTo = (tab: string) => {
+    // Plans can be opened from More or from Subscription; Back returns there
+    if (tab === 'upgrade') setUpgradeReturnTab(activeTab);
     setActiveTab(tab);
     // Clear the department filter when navigating by hand
     if (tab !== 'members') setInitialDepartment(undefined);
@@ -390,7 +435,7 @@ export default function App() {
     }
 
     if (activeTab === 'meetings') {
-      return <MyMeetings onSelectMeeting={handleSelectMeeting} />;
+      return <MyMeetings key={meetingsQuery} onSelectMeeting={handleSelectMeeting} initialQuery={meetingsQuery} />;
     }
 
     if (activeTab === 'calendar') {
@@ -408,7 +453,7 @@ export default function App() {
     if (activeTab === 'usage') {
       return (
         <SubscriptionUsage
-          onUpgrade={() => setActiveTab('upgrade')}
+          onUpgrade={() => navigateTo('upgrade')}
           planId={currentPlanId}
           billing={currentBilling}
           paymentMethod={paymentMethod}
@@ -421,7 +466,7 @@ export default function App() {
     if (activeTab === 'upgrade') {
       return (
         <UpgradePlan
-          onBack={() => setActiveTab('usage')}
+          onBack={() => setActiveTab(upgradeReturnTab)}
           onSuccess={handlePlanUpgraded}
           currentPlanId={currentPlanId}
         />
@@ -465,7 +510,7 @@ export default function App() {
     }
 
     if (activeTab === 'more') {
-      return <MoreMenu onSelect={navigateTo} planId={currentPlanId} notificationCount={notificationCount} />;
+      return <MoreMenu onSelect={navigateTo} planId={currentPlanId} notificationCount={notificationCount} isAdmin />;
     }
 
     // Default to Dashboard view
@@ -490,6 +535,11 @@ export default function App() {
         onRecordWithDevice={() => requireAIConsent(() => setIsDeviceRecordOpen(true))}
         devicePendingCount={deviceRecordings.length}
         onSyncDevice={() => requireAIConsent(() => setIsDeviceSyncOpen(true))}
+        onViewAll={(query) => {
+          setMeetingsQuery(query ?? '');
+          navigateTo('meetings');
+        }}
+        lastOpenedMeetingId={lastOpenedMeetingId}
       />
     );
   };
@@ -497,7 +547,7 @@ export default function App() {
   if (!isAuthenticated) {
     return (
       <>
-        <Toaster position="bottom-right" theme="light" />
+        <Toaster position="top-center" theme="light" />
         <Login onLogin={handleLogin} />
       </>
     );
@@ -505,8 +555,9 @@ export default function App() {
 
   return (
     <div className="flex h-screen w-full bg-gradient-to-br from-[#eff6ff] via-[#f8fafc] to-[#eff6ff] font-sans text-slate-900 selection:bg-blue-100 selection:text-blue-900">
-      <Toaster position="bottom-right" theme="light" />
-      
+      <Toaster position="top-center" theme="light" />
+      <OfflineBanner />
+
       {/* Modals */}
       <TourGuide isOpen={isTourOpen} steps={tourSteps} onClose={handleCloseTour} />
 
@@ -610,8 +661,16 @@ export default function App() {
         {view !== 'meeting' && (
           <BottomNav
             active={bottomNavTab}
-            onSelect={navigateTo}
-            onNewMeeting={() => setIsNewMeetingOpen(true)}
+            onSelect={(tab) => {
+              // The nav opens My Meetings unfiltered
+              if (tab === 'meetings') setMeetingsQuery('');
+              navigateTo(tab);
+            }}
+            onNewMeeting={() => {
+              setShowRecordHint(false);
+              setIsNewMeetingOpen(true);
+            }}
+            showRecordHint={showRecordHint}
             hasUnread={notificationCount > 0}
           />
         )}

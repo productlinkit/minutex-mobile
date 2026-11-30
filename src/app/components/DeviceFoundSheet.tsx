@@ -7,12 +7,14 @@ interface DeviceFoundSheetProps {
   isOpen: boolean;
   deviceName: string;
   deviceId: string;
+  /** Photo of the found model; defaults to the Minutex Note */
+  image?: string;
   onConnect: () => void;
   onClose: () => void;
 }
 
 /** Bottom sheet shown when a device is found while scanning. */
-export function DeviceFoundSheet({ isOpen, deviceName, deviceId, onConnect, onClose }: DeviceFoundSheetProps) {
+export function DeviceFoundSheet({ isOpen, deviceName, deviceId, image = minutexNoteImage, onConnect, onClose }: DeviceFoundSheetProps) {
   if (!isOpen) return null;
 
   return createPortal(
@@ -47,7 +49,7 @@ export function DeviceFoundSheet({ isOpen, deviceName, deviceId, onConnect, onCl
         {/* Device preview */}
         <div className="h-56 flex items-center justify-center mb-5">
           <img
-            src={minutexNoteImage}
+            src={image}
             alt={deviceName}
             className="h-full w-auto object-contain animate-in fade-in zoom-in-95 duration-500"
           />

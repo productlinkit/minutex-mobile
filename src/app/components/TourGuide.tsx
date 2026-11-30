@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Icons } from './Icons';
 
@@ -70,9 +70,23 @@ export function TourGuide({ isOpen, steps, onClose }: TourGuideProps) {
     });
   }, [index, steps]);
 
+  const cardRef = useRef<HTMLDivElement>(null);
+  const nextButtonRef = useRef<HTMLButtonElement>(null);
+
   // Restart from the first step every time the tour is opened
   useEffect(() => {
     if (isOpen) setIndex(0);
+  }, [isOpen]);
+
+  // Move focus into the dialog while it's open and give it back afterwards
+  useEffect(() => {
+    if (!isOpen) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const timer = window.setTimeout(() => nextButtonRef.current?.focus(), 50);
+    return () => {
+      window.clearTimeout(timer);
+      previous?.focus?.();
+    };
   }, [isOpen]);
 
   // Bring the target into view, then keep the spotlight glued to it
@@ -110,6 +124,23 @@ export function TourGuide({ isOpen, steps, onClose }: TourGuideProps) {
       if (event.key === 'Escape') onClose(false);
       if (event.key === 'ArrowRight') goNext();
       if (event.key === 'ArrowLeft') goBack();
+      // Keep Tab inside the tour card
+      if (event.key === 'Tab' && cardRef.current) {
+        const focusable = cardRef.current.querySelectorAll<HTMLElement>('button');
+        if (!focusable.length) return;
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        if (!cardRef.current.contains(document.activeElement)) {
+          event.preventDefault();
+          first.focus();
+        } else if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
+      }
     }
     document.addEventListener('keydown', handleKeyDown);
     return () => document.removeEventListener('keydown', handleKeyDown);
@@ -143,7 +174,7 @@ export function TourGuide({ isOpen, steps, onClose }: TourGuideProps) {
   const StepIcon = Icons[step.icon];
 
   return createPortal(
-    <div className="fixed inset-0 z-[2000]" role="dialog" aria-modal="true" aria-label="Product tour">
+    <div className="fixed inset-0 z-[2000]" role="dialog" aria-modal="true" aria-labelledby="tour-title" aria-describedby="tour-body">
       {/* Blocks interaction with the page underneath */}
       <div className="absolute inset-0" />
 
@@ -163,6 +194,7 @@ export function TourGuide({ isOpen, steps, onClose }: TourGuideProps) {
       )}
 
       <div
+        ref={cardRef}
         style={cardStyle}
         className="absolute rounded-2xl bg-white shadow-2xl border border-white/60 p-5 animate-in fade-in zoom-in-95 duration-200"
       >
@@ -171,13 +203,13 @@ export function TourGuide({ isOpen, steps, onClose }: TourGuideProps) {
             <StepIcon size={18} />
           </div>
           <div className="min-w-0 flex-1">
-            <h3 className="text-base font-bold text-slate-800">{step.title}</h3>
-            <p className="text-sm text-slate-500 leading-relaxed mt-1">{step.body}</p>
+            <h3 id="tour-title" aria-live="polite" className="text-base font-bold text-slate-800">{step.title}</h3>
+            <p id="tour-body" className="text-sm text-slate-500 leading-relaxed mt-1">{step.body}</p>
           </div>
           <button
             onClick={() => onClose(false)}
             aria-label="Skip tour"
-            className="p-1.5 -mt-1 -mr-1 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors shrink-0"
+            className="p-2.5 -mt-2 -mr-2 rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors shrink-0"
           >
             <Icons.X size={16} />
           </button>
@@ -188,12 +220,14 @@ export function TourGuide({ isOpen, steps, onClose }: TourGuideProps) {
           {steps.map((s, i) => (
             <span
               key={s.title}
+              aria-hidden="true"
               className={`h-1.5 rounded-full transition-all ${
                 i === index ? 'w-5 bg-[#0061FF]' : 'w-1.5 bg-slate-200'
               }`}
             />
           ))}
-          <span className="ml-auto text-xs font-bold text-slate-400">
+          <span className="ml-auto text-xs font-bold text-slate-500">
+            <span className="sr-only">Step </span>
             {index + 1} / {steps.length}
           </span>
         </div>
@@ -201,7 +235,7 @@ export function TourGuide({ isOpen, steps, onClose }: TourGuideProps) {
         <div className="flex items-center gap-2 mt-4">
           <button
             onClick={() => onClose(false)}
-            className="text-sm font-bold text-slate-400 hover:text-slate-600 transition-colors mr-auto"
+            className="py-2 text-sm font-bold text-slate-500 hover:text-slate-700 transition-colors mr-auto"
           >
             Skip
           </button>
@@ -214,6 +248,7 @@ export function TourGuide({ isOpen, steps, onClose }: TourGuideProps) {
             </button>
           )}
           <button
+            ref={nextButtonRef}
             onClick={goNext}
             className="flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#0061FF] text-white text-sm font-bold shadow-lg shadow-[#0061FF]/15 hover:bg-[#0052d6] transition-colors"
           >
@@ -251,7 +286,7 @@ export function createHomeTourSteps({ onSelectLauncherMode }: HomeTourOptions): 
       targets: ['[data-tour="new-meeting"]'],
       icon: 'Video',
       title: 'Capture a meeting',
-      body: 'Tap + to start. Record a meeting in person, let Minutex join an online call, or upload a recording you already have.',
+      body: 'Tap the blue sound-wave button to start. Record a meeting in person, let Minutex join an online call, or upload a recording you already have.',
     },
     {
       targets: ['[data-tour="add-device"]'],

@@ -94,6 +94,7 @@ export function Header({ onInsertLink, onRecordMeeting, onOpenProfile, onAddDevi
                 data-tour="profile"
                 ref={avatarRef}
                 onClick={toggleProfile}
+                aria-label="Account menu, Alex Morgan"
                 aria-haspopup="menu"
                 aria-expanded={isProfileOpen}
                 className="w-11 h-11 rounded-2xl bg-white p-1 shadow-[0_2px_10px_rgb(0,0,0,0.02)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] cursor-pointer transition-shadow"
@@ -101,7 +102,7 @@ export function Header({ onInsertLink, onRecordMeeting, onOpenProfile, onAddDevi
                <div className="w-full h-full rounded-xl overflow-hidden border border-white/50">
                  <ImageWithFallback 
                     src="https://images.unsplash.com/photo-1758518731296-20e24e58846f?crop=entropy&cs=tinysrgb&fit=max&fm=jpg&ixid=M3w3Nzg4Nzd8MHwxfHNlYXJjaHwxfHxzbWlsaW5nJTIwbWFuJTIwaW4lMjBzdWl0JTIwb2ZmaWNlfGVufDF8fHx8MTc2ODk3MDM5MHww&ixlib=rb-4.1.0&q=80&w=1080&utm_source=figma&utm_medium=referral"
-                    alt="User Profile"
+                    alt=""
                     className="w-full h-full object-cover"
                  />
                </div>

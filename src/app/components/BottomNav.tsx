@@ -1,4 +1,5 @@
 import React from 'react';
+import { AudioLines } from 'lucide-react';
 import { Icons } from './Icons';
 
 export type BottomNavTab = 'dashboard' | 'meetings' | 'calendar' | 'more';
@@ -22,10 +23,12 @@ interface BottomNavProps {
   onNewMeeting: () => void;
   /** Shows a dot on More, where notifications live */
   hasUnread?: boolean;
+  /** Briefly shows "Record your meeting" above the center button */
+  showRecordHint?: boolean;
 }
 
-/** Fixed tab bar at the bottom of the phone screen, with a raised "new meeting" button in the middle. */
-export function BottomNav({ active, onSelect, onNewMeeting, hasUnread = false }: BottomNavProps) {
+/** Fixed tab bar at the bottom of the phone screen, with a raised "new meeting" (record) button in the middle. */
+export function BottomNav({ active, onSelect, onNewMeeting, hasUnread = false, showRecordHint = false }: BottomNavProps) {
   const renderItem = ({ id, label, icon: Icon }: NavItem) => {
     const isActive = active === id;
     return (
@@ -60,6 +63,19 @@ export function BottomNav({ active, onSelect, onNewMeeting, hasUnread = false }:
         {LEFT.map(renderItem)}
         <li className="relative self-stretch">
           <div className="absolute left-1/2 -top-9 -translate-x-1/2">
+            {/* Small hint bubble; fades in and out, never blocks taps */}
+            <div
+              data-record-hint
+              aria-hidden="true"
+              className={`pointer-events-none absolute bottom-full left-1/2 mb-3 -translate-x-1/2 transition-all duration-300 ease-out ${
+                showRecordHint ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-1'
+              }`}
+            >
+              <div className="relative whitespace-nowrap rounded-lg bg-slate-900 px-2.5 py-1.5 text-[11px] font-bold text-white shadow-lg">
+                Record your meeting
+                <span className="absolute left-1/2 top-full -translate-x-1/2 border-x-[5px] border-t-[5px] border-x-transparent border-t-slate-900" />
+              </div>
+            </div>
           <button
             data-tour="new-meeting"
             onClick={onNewMeeting}
@@ -70,10 +86,10 @@ export function BottomNav({ active, onSelect, onNewMeeting, hasUnread = false }:
             <span className="absolute inset-0 rounded-full bg-[#0061FF]/30 motion-safe:animate-[fab-pulse_2.4s_ease-out_infinite]" />
             <span className="absolute inset-0 rounded-full bg-[#0061FF]/20 motion-safe:animate-[fab-pulse_2.4s_ease-out_1.2s_infinite]" />
             <span className="relative w-full h-full rounded-full bg-gradient-to-br from-[#0061FF] to-[#3B82F6] text-white flex items-center justify-center shadow-xl shadow-[#0061FF]/40 ring-4 ring-white group-hover:brightness-110 group-active:scale-90 transition-all duration-200">
-              <Icons.Plus
+              <AudioLines
                 size={28}
-                strokeWidth={2.5}
-                className="transition-transform duration-300 group-hover:rotate-90 group-active:rotate-90"
+                strokeWidth={2.4}
+                className="transition-transform duration-300 group-hover:scale-110"
               />
             </span>
           </button>

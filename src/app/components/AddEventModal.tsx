@@ -61,8 +61,8 @@ export function AddEventModal({ isOpen, onClose, onAddEvent, initialDate }: AddE
       <div className="bg-white rounded-2xl shadow-xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200">
         <div className="flex items-center justify-between p-4 border-b border-slate-100">
           <h2 className="text-lg font-bold text-slate-900">Add New Event</h2>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 transition-colors">
-            <Icons.X size={20} />
+          <button type="button" onClick={onClose} aria-label="Close" className="-mr-2 w-11 h-11 flex items-center justify-center rounded-xl text-slate-500 hover:text-slate-700 hover:bg-slate-100 transition-colors">
+            <Icons.X size={20} aria-hidden="true" />
           </button>
         </div>
 

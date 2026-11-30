@@ -204,3 +204,19 @@ html {
   0%, 100% { transform: translateY(0); }
   50% { transform: translateY(-3px); }
 }
+
+/*
+ * WCAG 1.4.3: the default slate-400 (#90A1B9) is only 2.6:1 on white and was
+ * used for dates, metadata and inactive nav labels. Darken the two light
+ * greys so small text passes 4.5:1 on white and on the page gradient,
+ * keeping 400 lighter than 500 lighter than 600.
+ */
+@theme {
+  --color-slate-400: #5b6b82;
+  --color-slate-500: #4f5e75;
+}
+
+/* WCAG 2.4.11: keep focused content clear of the bottom nav and + button */
+html, main, main > * {
+  scroll-padding-bottom: 6rem;
+}

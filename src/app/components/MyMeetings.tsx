@@ -6,6 +6,8 @@ import { MeetingCard } from './MeetingCard';
 
 interface MyMeetingsProps {
   onSelectMeeting: (meetingId: string) => void;
+  /** Prefilled search, e.g. from the Home search box */
+  initialQuery?: string;
 }
 
 type Filter = 'all' | 'recorded' | 'shared';
@@ -23,8 +25,8 @@ const ITEMS_PER_PAGE = 10;
 const inputClass =
   'w-full px-3 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-medium focus:outline-none focus:border-blue-300 focus:ring-4 focus:ring-blue-100/50';
 
-export function MyMeetings({ onSelectMeeting }: MyMeetingsProps) {
-  const [searchQuery, setSearchQuery] = useState('');
+export function MyMeetings({ onSelectMeeting, initialQuery = '' }: MyMeetingsProps) {
+  const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [filter, setFilter] = useState<Filter>('all');
   const [currentPage, setCurrentPage] = useState(1);
   const [isDatePanelOpen, setIsDatePanelOpen] = useState(false);
@@ -79,6 +81,7 @@ export function MyMeetings({ onSelectMeeting }: MyMeetingsProps) {
           <Icons.Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={18} />
           <input
             type="search"
+            aria-label="Search meetings"
             placeholder="Search meetings..."
             value={searchQuery}
             onChange={(e) => { setSearchQuery(e.target.value); resetPage(); }}

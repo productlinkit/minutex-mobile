@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Icons } from './Icons';
 import { PLAN_MAP, PlanId } from './plans';
 
@@ -6,6 +6,8 @@ interface MoreMenuProps {
   onSelect: (tab: string) => void;
   planId?: PlanId;
   notificationCount?: number;
+  /** Workspace admin tools are only shown to admins */
+  isAdmin?: boolean;
 }
 
 interface MenuItem {
@@ -16,20 +18,20 @@ interface MenuItem {
 }
 
 /** "More" tab: everything that isn't on the bottom nav. */
-export function MoreMenu({ onSelect, planId = 'free', notificationCount = 0 }: MoreMenuProps) {
+export function MoreMenu({ onSelect, planId = 'free', notificationCount = 0, isAdmin = false }: MoreMenuProps) {
+  const [showWorkspace, setShowWorkspace] = useState(false);
   const plan = PLAN_MAP[planId];
   const isPaid = planId !== 'free';
 
-  const groups: { title: string | null; items: MenuItem[] }[] = [
-    {
-      title: null,
-      items: [
-        { id: 'notifications', label: 'Notifications', icon: <Icons.Bell size={18} />, badge: notificationCount },
-        { id: 'action-items', label: 'My Action Items', icon: <Icons.CheckCircle2 size={18} /> },
-        { id: 'usage', label: 'Subscription & Usage', icon: <Icons.CreditCard size={18} /> },
-        { id: 'apps', label: 'Linked Apps', icon: <Icons.Grid size={18} /> },
-      ],
-    },
+  const personal: MenuItem[] = [
+    { id: 'notifications', label: 'Notifications', icon: <Icons.Bell size={18} />, badge: notificationCount },
+    { id: 'action-items', label: 'My Action Items', icon: <Icons.CheckCircle2 size={18} /> },
+    { id: 'usage', label: 'Subscription & Usage', icon: <Icons.CreditCard size={18} /> },
+    { id: 'apps', label: 'Linked Apps', icon: <Icons.Grid size={18} /> },
+  ];
+
+  // Admin tooling most mobile users never need, grouped and collapsed
+  const workspace: { title: string; items: MenuItem[] }[] = [
     {
       title: 'Report & Analytics',
       items: [
@@ -62,6 +64,31 @@ export function MoreMenu({ onSelect, planId = 'free', notificationCount = 0 }: M
       ],
     },
   ];
+  const workspaceCount = workspace.reduce((n, g) => n + g.items.length, 0);
+
+  const renderList = (items: MenuItem[]) => (
+    <div className="rounded-2xl bg-white shadow-sm divide-y divide-slate-100 overflow-hidden">
+      {items.map((item) => (
+        <button
+          key={item.id}
+          onClick={() => onSelect(item.id)}
+          className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50 transition-colors"
+        >
+          <span className="w-8 h-8 rounded-lg bg-blue-50 text-[#0061FF] flex items-center justify-center shrink-0">
+            {item.icon}
+          </span>
+          <span className="flex-1 text-sm font-bold text-slate-700">{item.label}</span>
+          {item.badge ? (
+            <span className="min-w-[20px] h-5 px-1.5 flex items-center justify-center rounded-full bg-red-500 text-white text-[11px] font-bold">
+              <span className="sr-only">{item.badge} unread</span>
+              <span aria-hidden="true">{item.badge > 9 ? '9+' : item.badge}</span>
+            </span>
+          ) : null}
+          <Icons.ChevronRight size={16} className="text-slate-300 shrink-0" aria-hidden="true" />
+        </button>
+      ))}
+    </div>
+  );
 
   // Free plan usage (mock)
   const freeMinutesUsed = 180;
@@ -90,7 +117,7 @@ export function MoreMenu({ onSelect, planId = 'free', notificationCount = 0 }: M
               <div className="mb-1 flex items-end justify-between">
                 <span className="text-xs font-medium text-slate-300">Meeting minutes</span>
                 <span className="text-xs font-bold text-white">
-                  {freeMinutesUsed} <span className="text-slate-400 font-medium">/ {freeMinutesTotal}</span>
+                  {freeMinutesUsed} <span className="text-slate-300 font-medium">/ {freeMinutesTotal}</span>
                 </span>
               </div>
               <div className="h-2 w-full bg-white/10 rounded-full overflow-hidden mb-1">
@@ -99,14 +126,14 @@ export function MoreMenu({ onSelect, planId = 'free', notificationCount = 0 }: M
                   style={{ width: `${minutesPct}%` }}
                 />
               </div>
-              <p className="text-[11px] text-slate-400 mb-4">
+              <p className="text-[11px] text-slate-300 mb-4">
                 {freeMinutesTotal - freeMinutesUsed} minutes left this month
               </p>
             </>
           )}
 
           <button
-            onClick={() => onSelect('usage')}
+            onClick={() => onSelect(isPaid ? 'usage' : 'upgrade')}
             className="w-full flex items-center justify-center gap-2 py-3 rounded-xl bg-gradient-to-r from-[#0061FF] to-[#3B82F6] text-white text-sm font-bold"
           >
             <Icons.Zap className="text-amber-300" size={16} />
@@ -115,33 +142,46 @@ export function MoreMenu({ onSelect, planId = 'free', notificationCount = 0 }: M
         </div>
       </div>
 
-      {groups.map((group, i) => (
-        <section key={i} className="mb-5">
-          {group.title && (
-            <h3 className="px-1 mb-2 text-xs font-bold text-slate-400 uppercase tracking-wider">{group.title}</h3>
+      <section className="mb-5">
+        <h3 className="px-1 mb-2 text-xs font-bold text-slate-500 uppercase tracking-wider">Personal</h3>
+        {renderList(personal)}
+      </section>
+
+      {isAdmin && (
+        <section className="mb-5">
+          <h3 className="px-1 mb-2 text-xs font-bold text-slate-500 uppercase tracking-wider">Workspace</h3>
+          <button
+            onClick={() => setShowWorkspace((v) => !v)}
+            aria-expanded={showWorkspace}
+            aria-controls="workspace-tools"
+            className="w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl bg-white shadow-sm text-left hover:bg-slate-50 transition-colors"
+          >
+            <span className="w-8 h-8 rounded-lg bg-slate-100 text-slate-600 flex items-center justify-center shrink-0">
+              <Icons.Building size={18} />
+            </span>
+            <span className="flex-1 min-w-0">
+              <span className="block text-sm font-bold text-slate-700">Admin tools</span>
+              <span className="block text-xs text-slate-500">Analytics, members, governance, AI · {workspaceCount} items</span>
+            </span>
+            <Icons.ChevronDown
+              size={16}
+              aria-hidden="true"
+              className={`text-slate-400 shrink-0 transition-transform ${showWorkspace ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          {showWorkspace && (
+            <div id="workspace-tools" className="mt-4 space-y-4 animate-in fade-in slide-in-from-top-1 duration-200">
+              {workspace.map((group) => (
+                <div key={group.title}>
+                  <h4 className="px-1 mb-2 text-[11px] font-bold text-slate-500 uppercase tracking-wider">{group.title}</h4>
+                  {renderList(group.items)}
+                </div>
+              ))}
+            </div>
           )}
-          <div className="rounded-2xl bg-white shadow-sm divide-y divide-slate-100 overflow-hidden">
-            {group.items.map((item) => (
-              <button
-                key={item.id}
-                onClick={() => onSelect(item.id)}
-                className="w-full flex items-center gap-3 px-4 py-3.5 text-left hover:bg-slate-50 transition-colors"
-              >
-                <span className="w-8 h-8 rounded-lg bg-blue-50 text-[#0061FF] flex items-center justify-center shrink-0">
-                  {item.icon}
-                </span>
-                <span className="flex-1 text-sm font-bold text-slate-700">{item.label}</span>
-                {item.badge ? (
-                  <span className="min-w-[20px] h-5 px-1.5 flex items-center justify-center rounded-full bg-red-500 text-white text-[11px] font-bold">
-                    {item.badge > 9 ? '9+' : item.badge}
-                  </span>
-                ) : null}
-                <Icons.ChevronRight size={16} className="text-slate-300 shrink-0" />
-              </button>
-            ))}
-          </div>
         </section>
-      ))}
+      )}
     </div>
   );
 }
