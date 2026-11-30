@@ -84,7 +84,7 @@ export function MyActionItems() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search action items..."
-            className="w-full pl-11 pr-4 py-2.5 bg-white/70 backdrop-blur-xl border border-white/50 rounded-xl text-sm font-medium text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-200 shadow-sm transition-all"
+            className="w-full pl-11 pr-4 py-2.5 bg-white border border-transparent shadow-sm rounded-xl text-sm font-medium text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-100 focus:border-blue-200 shadow-sm transition-all"
           />
         </div>
       </div>

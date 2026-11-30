@@ -9,9 +9,10 @@ interface SidebarProps {
   isMobileOpen?: boolean;
   onCloseMobile?: () => void;
   planId?: PlanId;
+  notificationCount?: number;
 }
 
-export function Sidebar({ activeTab, setActiveTab, isMobileOpen = false, onCloseMobile, planId = 'free' }: SidebarProps) {
+export function Sidebar({ activeTab, setActiveTab, isMobileOpen = false, onCloseMobile, planId = 'free', notificationCount = 0 }: SidebarProps) {
   const plan = PLAN_MAP[planId];
   const isPaid = planId !== 'free';
   
@@ -20,6 +21,7 @@ export function Sidebar({ activeTab, setActiveTab, isMobileOpen = false, onClose
       title: null,
       items: [
         { id: 'dashboard', label: 'Dashboard', icon: <Icons.LayoutDashboard size={20} /> },
+        { id: 'notifications', label: 'Notifications', icon: <Icons.Bell size={20} />, badge: notificationCount },
         { id: 'meetings', label: 'My Meetings', icon: <Icons.MessageSquare size={20} /> },
         { id: 'calendar', label: 'My Calendar', icon: <Icons.Calendar size={20} /> },
         { id: 'action-items', label: 'My Action Items', icon: <Icons.CheckCircle2 size={20} /> },
@@ -81,6 +83,7 @@ export function Sidebar({ activeTab, setActiveTab, isMobileOpen = false, onClose
       )}
 
       <div
+        data-tour="nav"
         className={`
           fixed lg:static top-0 left-0 h-full w-64 bg-white/80 backdrop-blur-xl border-r border-white/50
           flex flex-col shadow-[4px_0_24px_rgba(0,0,0,0.02)] z-40
@@ -116,14 +119,23 @@ export function Sidebar({ activeTab, setActiveTab, isMobileOpen = false, onClose
                   onClick={() => handleSelect(item.id)}
                   className={`w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl text-sm font-bold transition-all duration-300 ${
                     activeTab === item.id
-                        ? 'bg-gradient-to-r from-[#0061FF] to-[#3B82F6] text-white shadow-lg shadow-blue-200 scale-[1.02]'
-                        : 'text-slate-500 hover:bg-white hover:text-[#0061FF] hover:shadow-md hover:shadow-blue-50'
+                        ? 'bg-gradient-to-r from-[#0061FF] to-[#3B82F6] text-white shadow-lg shadow-[#0061FF]/15 scale-[1.02]'
+                        : 'text-slate-500 hover:bg-white hover:text-[#0061FF] hover:shadow-md hover:shadow-[#0061FF]/15'
                   }`}
                 >
                   <div className={activeTab === item.id ? 'text-white' : ''}>
                      {item.icon}
                   </div>
-                  {item.label}
+                  <span className="flex-1 text-left">{item.label}</span>
+                  {'badge' in item && item.badge ? (
+                    <span
+                      className={`min-w-[20px] h-5 px-1.5 flex items-center justify-center rounded-full text-[11px] font-bold ${
+                        activeTab === item.id ? 'bg-white text-[#0061FF]' : 'bg-red-500 text-white'
+                      }`}
+                    >
+                      {item.badge > 9 ? '9+' : item.badge}
+                    </span>
+                  ) : null}
                 </button>
               ))}
             </div>
@@ -183,7 +195,7 @@ export function Sidebar({ activeTab, setActiveTab, isMobileOpen = false, onClose
 
             <button
               onClick={() => handleSelect('usage')}
-              className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-gradient-to-r from-[#0061FF] to-[#3B82F6] text-white rounded-xl text-sm font-bold hover:shadow-lg hover:shadow-blue-500/30 hover:-translate-y-0.5 transition-all group"
+              className="w-full flex items-center justify-center gap-2 py-3 px-4 bg-gradient-to-r from-[#0061FF] to-[#3B82F6] text-white rounded-xl text-sm font-bold hover:shadow-lg hover:shadow-[#0061FF]/15 hover:-translate-y-0.5 transition-all group"
             >
               <Icons.Zap className="text-amber-300 group-hover:scale-110 transition-transform" size={16} />
               <span>{isPaid ? 'Manage Plan' : 'Upgrade to Pro'}</span>

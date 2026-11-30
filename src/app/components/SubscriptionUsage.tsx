@@ -107,7 +107,7 @@ export function SubscriptionUsage({
 
       {/* Current Plan Hero */}
       {isPaid ? (
-        <div className="relative overflow-hidden bg-gradient-to-br from-[#0061FF] to-indigo-600 rounded-3xl p-6 sm:p-8 shadow-xl shadow-blue-200/60 text-white mb-8">
+        <div className="relative overflow-hidden bg-gradient-to-br from-[#0061FF] to-indigo-600 rounded-3xl p-6 sm:p-8 shadow-lg shadow-[#0061FF]/15 text-white mb-8">
           <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
             <div className="min-w-0">
               <div className="flex items-center gap-2 mb-3">
@@ -206,7 +206,7 @@ export function SubscriptionUsage({
             <div className="flex flex-row lg:flex-col gap-3 shrink-0">
               <button
                 onClick={handleUpgrade}
-                className="flex items-center justify-center gap-2 px-5 py-3 bg-gradient-to-r from-[#0061FF] to-indigo-600 text-white rounded-xl text-sm font-bold shadow-lg shadow-blue-200/60 hover:shadow-xl hover:-translate-y-0.5 transition-all whitespace-nowrap"
+                className="flex items-center justify-center gap-2 px-5 py-3 bg-gradient-to-r from-[#0061FF] to-indigo-600 text-white rounded-xl text-sm font-bold shadow-lg shadow-[#0061FF]/15 hover:shadow-xl hover:-translate-y-0.5 transition-all whitespace-nowrap"
               >
                 <Icons.Zap size={16} />
                 Upgrade Plan
@@ -467,7 +467,7 @@ export function SubscriptionUsage({
                 </button>
                 <button
                   onClick={savePayment}
-                  className="flex-1 py-3 rounded-xl bg-[#0061FF] text-white text-sm font-bold shadow-lg shadow-blue-200/60 hover:bg-[#0052d6] transition-all"
+                  className="flex-1 py-3 rounded-xl bg-[#0061FF] text-white text-sm font-bold shadow-lg shadow-[#0061FF]/15 hover:bg-[#0052d6] transition-all"
                 >
                   Save changes
                 </button>

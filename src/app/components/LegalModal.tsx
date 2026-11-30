@@ -83,7 +83,7 @@ export function LegalModal({ docId, onClose }: LegalModalProps) {
         <div className="p-6 border-t border-slate-100">
           <button
             onClick={onClose}
-            className="w-full py-3 rounded-xl bg-[#0061FF] text-white text-sm font-bold shadow-lg shadow-blue-200/60 hover:bg-[#0052d6] transition-colors"
+            className="w-full py-3 rounded-xl bg-[#0061FF] text-white text-sm font-bold shadow-lg shadow-[#0061FF]/15 hover:bg-[#0052d6] transition-colors"
           >
             Close
           </button>

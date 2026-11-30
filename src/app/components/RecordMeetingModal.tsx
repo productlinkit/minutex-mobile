@@ -204,14 +204,14 @@ export function RecordMeetingModal({ isOpen, onClose, onFinish }: RecordMeetingM
             {!isRecording ? (
                <button
                 onClick={handleStartRecording}
-                className="w-full py-4 bg-[#0061FF] hover:bg-blue-600 text-white rounded-2xl font-bold text-lg shadow-lg shadow-blue-200 transition-all hover:-translate-y-0.5"
+                className="w-full py-4 bg-[#0061FF] hover:bg-blue-600 text-white rounded-2xl font-bold text-lg shadow-lg shadow-[#0061FF]/15 transition-all hover:-translate-y-0.5"
               >
                 Start Recording
               </button>
             ) : (
               <button
                 onClick={handleStopRecording}
-                className="w-full py-4 bg-red-500 hover:bg-red-600 text-white rounded-2xl font-bold text-lg shadow-lg shadow-red-200 transition-all hover:-translate-y-0.5"
+                className="w-full py-4 bg-red-500 hover:bg-red-600 text-white rounded-2xl font-bold text-lg shadow-lg shadow-red-500/15 transition-all hover:-translate-y-0.5"
               >
                 Stop & Save
               </button>

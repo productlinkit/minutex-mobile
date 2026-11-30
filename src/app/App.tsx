@@ -1,8 +1,10 @@
-import React, { useState } from 'react';
-import { Sidebar } from './components/Sidebar';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BottomNav, type BottomNavTab } from './components/BottomNav';
+import { NewMeetingSheet } from './components/NewMeetingSheet';
+import { MoreMenu } from './components/MoreMenu';
 import { Header } from './components/Header';
 import { Dashboard } from './components/Dashboard';
-import { MeetingDetail } from './components/MeetingDetail';
+import { MeetingDetail, RecordingInfo } from './components/MeetingDetail';
 import { MyMeetings } from './components/MyMeetings';
 import { MyCalendar } from './components/MyCalendar';
 import { MyActionItems } from './components/MyActionItems';
@@ -24,10 +26,51 @@ import { InsertLinkModal } from './components/InsertLinkModal';
 import { RecordMeetingModal } from './components/RecordMeetingModal';
 import { Login } from './components/Login';
 import { AIPrivacyModal } from './components/AIPrivacyModal';
+import { TourGuide, createHomeTourSteps } from './components/TourGuide';
+import { RecordFlow } from './components/RecordFlow';
+import { AddDeviceFlow } from './components/AddDeviceFlow';
+import { DeviceRecordFlow } from './components/DeviceRecordFlow';
+import { DeviceSyncFlow, DeviceRecording } from './components/DeviceSyncFlow';
+import type { ConnectedDevice } from './components/DeviceStatusCard';
+import type { LauncherMode } from './components/MeetingLauncher';
 import { Toaster, toast } from 'sonner';
 
 // Consent for sending meeting content to third-party AI providers
 const AI_CONSENT_KEY = 'minutex.aiConsent';
+// The last Minutex recorder this browser paired with
+const PAIRED_DEVICE_KEY = 'minutex.pairedDevice';
+// Simulated time to reconnect to a device that was paired before
+const RECONNECT_MS = 1800;
+
+// Recordings made on the device itself (offline), waiting to be synced
+function mockDeviceRecordings(): DeviceRecording[] {
+  const ago = (hours: number) => new Date(Date.now() - hours * 3600 * 1000);
+  return [
+    { id: 'dev-rec-1', title: 'REC 001 · Client call', date: ago(3), seconds: 1471, sizeMb: 2.9 },
+    { id: 'dev-rec-2', title: 'REC 002 · Team brainstorm', date: ago(20), seconds: 2735, sizeMb: 4.1 },
+    { id: 'dev-rec-3', title: 'REC 003 · Voice memo', date: ago(27), seconds: 184, sizeMb: 1.2 },
+  ];
+}
+
+function loadPairedDevice(): ConnectedDevice | null {
+  try {
+    const raw = localStorage.getItem(PAIRED_DEVICE_KEY);
+    return raw ? (JSON.parse(raw) as ConnectedDevice) : null;
+  } catch {
+    return null;
+  }
+}
+
+function savePairedDevice(device: ConnectedDevice | null) {
+  try {
+    if (device) localStorage.setItem(PAIRED_DEVICE_KEY, JSON.stringify(device));
+    else localStorage.removeItem(PAIRED_DEVICE_KEY);
+  } catch {
+    // storage unavailable - the pairing just won't be remembered
+  }
+}
+// Remembers that the home tour has already been shown
+const TOUR_KEY = 'minutex.homeTourDone';
 
 export default function App() {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -36,7 +79,23 @@ export default function App() {
   const [selectedMeetingId, setSelectedMeetingId] = useState<string | null>(null);
   const [isLinkModalOpen, setIsLinkModalOpen] = useState(false);
   const [isRecordModalOpen, setIsRecordModalOpen] = useState(false);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  // Full-screen record flow, phones only
+  const [isRecordFlowOpen, setIsRecordFlowOpen] = useState(false);
+  const [isAddDeviceOpen, setIsAddDeviceOpen] = useState(false);
+  const [connectedDevice, setConnectedDevice] = useState<ConnectedDevice | null>(null);
+  // A device paired before stays listed on home, even while disconnected
+  const [pairedDevice, setPairedDevice] = useState<ConnectedDevice | null>(loadPairedDevice);
+  const [isReconnecting, setIsReconnecting] = useState(false);
+  const [isDeviceRecordOpen, setIsDeviceRecordOpen] = useState(false);
+  const [isDeviceSyncOpen, setIsDeviceSyncOpen] = useState(false);
+  // Full-screen in-person recording with the phone's microphone
+  const [isMicRecordOpen, setIsMicRecordOpen] = useState(false);
+  // Bottom sheet from the + button in the bottom nav
+  const [isNewMeetingOpen, setIsNewMeetingOpen] = useState(false);
+  const [deviceRecordings, setDeviceRecordings] = useState<DeviceRecording[]>(mockDeviceRecordings);
+  // Details of the latest recording, shown on its meeting page
+  const [lastRecording, setLastRecording] = useState<RecordingInfo | null>(null);
+  const notificationCount = 2;
   const [activeMeeting, setActiveMeeting] = useState<{status: 'joining' | 'recording', url: string} | null>(null);
   const [showTranscript, setShowTranscript] = useState(true);
   
@@ -52,6 +111,37 @@ export default function App() {
     }
   });
   const [pendingAIAction, setPendingAIAction] = useState<(() => void) | null>(null);
+
+  // Guided tour of the home screen. The launcher mode lives here so the tour
+  // can switch tabs while it explains them.
+  const [isTourOpen, setIsTourOpen] = useState(false);
+  const [launcherMode, setLauncherMode] = useState<LauncherMode>('in-person');
+  const tourSteps = useMemo(
+    () => createHomeTourSteps({ onSelectLauncherMode: setLauncherMode }),
+    []
+  );
+
+  // Runs once per browser, after the dashboard has had time to render
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    try {
+      if (localStorage.getItem(TOUR_KEY) === '1') return;
+    } catch {
+      return;
+    }
+    const timer = window.setTimeout(() => setIsTourOpen(true), 800);
+    return () => window.clearTimeout(timer);
+  }, [isAuthenticated]);
+
+  const handleCloseTour = (completed: boolean) => {
+    setIsTourOpen(false);
+    try {
+      localStorage.setItem(TOUR_KEY, '1');
+    } catch {
+      // storage unavailable - the tour will show again next time
+    }
+    if (completed) toast.success("You're all set. Start your first meeting whenever you're ready.");
+  };
 
   // Runs an AI-powered action, asking for privacy consent the first time.
   const requireAIConsent = (action: () => void) => {
@@ -79,7 +169,7 @@ export default function App() {
     toast.info('AI features stay off until you accept the privacy terms.');
   };
 
-  // Subscription plan state (shared across Sidebar, Subscription & Usage, Upgrade)
+  // Subscription plan state (shared across More, Subscription & Usage, Upgrade)
   const [currentPlanId, setCurrentPlanId] = useState<PlanId>('free');
   const [currentBilling, setCurrentBilling] = useState<Billing>('monthly');
   const [paymentMethod, setPaymentMethod] = useState<PaymentMethodInfo | null>(null);
@@ -104,11 +194,15 @@ export default function App() {
   const handleDeleteAccount = () => {
     try {
       localStorage.removeItem(AI_CONSENT_KEY);
+      localStorage.removeItem(PAIRED_DEVICE_KEY);
     } catch {
       // nothing stored
     }
     setAiConsent(false);
     setActiveMeeting(null);
+    setConnectedDevice(null);
+    setPairedDevice(null);
+    setIsReconnecting(false);
     setCurrentPlanId('free');
     setCurrentBilling('monthly');
     setPaymentMethod(null);
@@ -118,7 +212,62 @@ export default function App() {
     toast.success('Your account and all of its data have been deleted.');
   };
 
+  // Reconnect attempt in progress, cleared on unmount/logout
+  useEffect(() => {
+    if (!isReconnecting || !pairedDevice) return;
+    const timer = window.setTimeout(() => {
+      setIsReconnecting(false);
+      setConnectedDevice(pairedDevice);
+      toast.success(`${pairedDevice.name} connected`);
+    }, RECONNECT_MS);
+    return () => window.clearTimeout(timer);
+  }, [isReconnecting, pairedDevice]);
+
+  const handleDeviceConnected = (device: ConnectedDevice) => {
+    setIsReconnecting(false);
+    setPairedDevice(device);
+    savePairedDevice(device);
+    setConnectedDevice(device);
+  };
+
+  const handleReconnectDevice = () => {
+    if (!pairedDevice || connectedDevice) return;
+    setIsReconnecting(true);
+  };
+
+  const handleDisconnectDevice = () => {
+    if (!connectedDevice) return;
+    toast.success(`${connectedDevice.name} disconnected`);
+    setConnectedDevice(null);
+  };
+
+  const handleForgetDevice = () => {
+    if (!pairedDevice) return;
+    toast.success(`${pairedDevice.name} removed`);
+    setIsReconnecting(false);
+    setConnectedDevice(null);
+    setPairedDevice(null);
+    savePairedDevice(null);
+    setDeviceRecordings(mockDeviceRecordings());
+  };
+
+  const handleRecordingSynced = (rec: DeviceRecording) => {
+    setDeviceRecordings((list) => list.filter((r) => r.id !== rec.id));
+  };
+
+  const handleOpenSyncedRecording = (rec: DeviceRecording) => {
+    setIsDeviceSyncOpen(false);
+    handleRecordingProcessed({
+      title: rec.title,
+      seconds: rec.seconds,
+      source: pairedDevice?.name ?? 'Minutex Note',
+      date: rec.date,
+    });
+  };
+
   const handleLogout = () => {
+      setConnectedDevice(null);
+      setIsReconnecting(false);
       setIsAuthenticated(false);
       setView('dashboard');
       setActiveTab('dashboard');
@@ -185,7 +334,8 @@ export default function App() {
 
   // Called after the staged "processing" screen finishes on a live recording.
   // Land on a fully generated meeting (transcript + summary populated).
-  const handleRecordingProcessed = () => {
+  const handleRecordingProcessed = (recording?: RecordingInfo) => {
+    setLastRecording(recording ?? { seconds: 0, source: 'Browser', date: new Date() });
     setActiveMeeting(null);
     setSelectedMeetingId('recorded');
     setShowTranscript(true);
@@ -205,6 +355,22 @@ export default function App() {
     setActiveTab('members');
   };
 
+  // Bottom nav and the More page both navigate through here
+  const navigateTo = (tab: string) => {
+    setActiveTab(tab);
+    // Clear the department filter when navigating by hand
+    if (tab !== 'members') setInitialDepartment(undefined);
+    setView('dashboard');
+  };
+
+  // Pages opened from More keep the More tab highlighted
+  const bottomNavTab: BottomNavTab | null =
+    view === 'profile'
+      ? null
+      : activeTab === 'dashboard' || activeTab === 'meetings' || activeTab === 'calendar'
+        ? activeTab
+        : 'more';
+
   const renderContent = () => {
     if (view === 'profile') {
       return <Profile onDeleteAccount={handleDeleteAccount} />;
@@ -218,6 +384,7 @@ export default function App() {
           showTranscript={showTranscript}
           onEndLiveMeeting={handleEndLiveMeeting}
           onRecordingProcessed={handleRecordingProcessed}
+          recording={selectedMeetingId === 'recorded' ? lastRecording : null}
         />
       );
     }
@@ -297,6 +464,10 @@ export default function App() {
       return <Notifications />;
     }
 
+    if (activeTab === 'more') {
+      return <MoreMenu onSelect={navigateTo} planId={currentPlanId} notificationCount={notificationCount} />;
+    }
+
     // Default to Dashboard view
     return (
       <Dashboard 
@@ -304,8 +475,21 @@ export default function App() {
         activeMeeting={activeMeeting} 
         onOpenTranscript={handleOpenTranscript}
         onStopRecording={handleStopRecording}
-        onStartInPerson={() => requireAIConsent(() => handleStartLiveRecording())}
+        onStartInPerson={() => requireAIConsent(() => setIsMicRecordOpen(true))}
         onStartOnline={(url) => requireAIConsent(() => handleStartLiveRecording(url))}
+        onStartTour={() => setIsTourOpen(true)}
+        // "Record in person" goes straight to the recording screen on phones too
+        onOpenRecordFlow={() => requireAIConsent(() => setIsMicRecordOpen(true))}
+        launcherMode={launcherMode}
+        onLauncherModeChange={setLauncherMode}
+        pairedDevice={pairedDevice}
+        deviceStatus={connectedDevice ? 'connected' : isReconnecting ? 'connecting' : 'disconnected'}
+        onConnectDevice={handleReconnectDevice}
+        onForgetDevice={handleForgetDevice}
+        onDisconnectDevice={handleDisconnectDevice}
+        onRecordWithDevice={() => requireAIConsent(() => setIsDeviceRecordOpen(true))}
+        devicePendingCount={deviceRecordings.length}
+        onSyncDevice={() => requireAIConsent(() => setIsDeviceSyncOpen(true))}
       />
     );
   };
@@ -324,6 +508,68 @@ export default function App() {
       <Toaster position="bottom-right" theme="light" />
       
       {/* Modals */}
+      <TourGuide isOpen={isTourOpen} steps={tourSteps} onClose={handleCloseTour} />
+
+      <RecordFlow
+        isOpen={isRecordFlowOpen}
+        onClose={() => setIsRecordFlowOpen(false)}
+        onStartRecording={() => handleStartLiveRecording()}
+        onFinishRecording={() => handleRecordingProcessed({ seconds: 0, source: 'External device', date: new Date() })}
+      />
+
+      <AddDeviceFlow
+        isOpen={isAddDeviceOpen}
+        onClose={() => setIsAddDeviceOpen(false)}
+        pairedDevice={pairedDevice}
+        pairedStatus={connectedDevice ? 'connected' : isReconnecting ? 'connecting' : 'disconnected'}
+        onReconnect={handleReconnectDevice}
+        onConnected={handleDeviceConnected}
+      />
+
+      <DeviceRecordFlow
+        isOpen={isMicRecordOpen}
+        onClose={() => setIsMicRecordOpen(false)}
+        onFinished={handleRecordingProcessed}
+      />
+
+      {connectedDevice && (
+        <DeviceSyncFlow
+          isOpen={isDeviceSyncOpen}
+          device={connectedDevice}
+          recordings={deviceRecordings}
+          onClose={() => setIsDeviceSyncOpen(false)}
+          onSynced={handleRecordingSynced}
+          onOpenRecording={handleOpenSyncedRecording}
+        />
+      )}
+
+      {connectedDevice && (
+        <DeviceRecordFlow
+          isOpen={isDeviceRecordOpen}
+          device={connectedDevice}
+          onClose={() => setIsDeviceRecordOpen(false)}
+          onFinished={handleRecordingProcessed}
+        />
+      )}
+
+      <NewMeetingSheet
+        isOpen={isNewMeetingOpen}
+        onClose={() => setIsNewMeetingOpen(false)}
+        onInPerson={() => requireAIConsent(() => setIsMicRecordOpen(true))}
+        onOnline={(url) => requireAIConsent(() => handleStartLiveRecording(url))}
+        onUpload={(file) =>
+          requireAIConsent(() => {
+            toast.success('Generating notes from ' + file.name);
+            handleRecordingProcessed({
+              title: file.name.replace(/\.[^.]+$/, ''),
+              seconds: 0,
+              source: 'Upload',
+              date: new Date(),
+            });
+          })
+        }
+      />
+
       <AIPrivacyModal
         isOpen={pendingAIAction !== null}
         onAccept={handleAcceptAIConsent}
@@ -342,40 +588,33 @@ export default function App() {
         onFinish={handleFinishRecording}
       />
 
-      {/* Left Sidebar */}
-      <Sidebar
-        activeTab={activeTab}
-        planId={currentPlanId}
-        isMobileOpen={isMobileMenuOpen}
-        onCloseMobile={() => setIsMobileMenuOpen(false)}
-        setActiveTab={(tab) => {
-          setActiveTab(tab);
-          // Clear filter when manually navigating
-          if (tab !== 'members') setInitialDepartment(undefined);
-          // Always reset to dashboard view (which handles tab content) when navigation changes
-          setView('dashboard');
-        }}
-      />
-
       {/* Main Content Area */}
       <div className="flex-1 flex flex-col min-w-0">
+        {/* The meeting page has its own top bar on phones */}
+        <div className={view === 'meeting' ? 'hidden lg:block' : undefined}>
         <Header
           onInsertLink={() => requireAIConsent(() => setIsLinkModalOpen(true))}
           onRecordMeeting={() => requireAIConsent(() => setIsRecordModalOpen(true))}
           onOpenProfile={() => setView('profile')}
-          onOpenMobileMenu={() => setIsMobileMenuOpen(true)}
-          onOpenNotifications={() => {
-            setActiveTab('notifications');
-            setView('dashboard');
-          }}
+          onAddDevice={() => setIsAddDeviceOpen(true)}
           onLogout={handleLogout}
-          notificationCount={2}
         />
+        </div>
         
         {/* Dynamic Content */}
         <main className="flex-1 flex overflow-hidden">
           {renderContent()}
         </main>
+
+        {/* The meeting page is full screen with its own back button */}
+        {view !== 'meeting' && (
+          <BottomNav
+            active={bottomNavTab}
+            onSelect={navigateTo}
+            onNewMeeting={() => setIsNewMeetingOpen(true)}
+            hasUnread={notificationCount > 0}
+          />
+        )}
       </div>
     </div>
   );

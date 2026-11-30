@@ -120,7 +120,7 @@ export function AIConfiguration() {
             )}
             <button 
                 onClick={handleSave}
-                className="flex items-center gap-2 bg-[#0061FF] text-white px-6 py-2.5 rounded-xl font-bold text-sm hover:bg-blue-600 transition-all shadow-lg shadow-blue-200 hover:shadow-xl hover:scale-105 active:scale-95 disabled:opacity-70 disabled:hover:scale-100"
+                className="flex items-center gap-2 bg-[#0061FF] text-white px-6 py-2.5 rounded-xl font-bold text-sm hover:bg-blue-600 transition-all shadow-lg shadow-[#0061FF]/15 hover:shadow-xl hover:scale-105 active:scale-95 disabled:opacity-70 disabled:hover:scale-100"
                 disabled={!isDirty}
             >
                 <Icons.Check size={18} />

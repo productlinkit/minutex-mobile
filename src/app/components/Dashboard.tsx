@@ -2,8 +2,9 @@ import React from 'react';
 import { Icons } from './Icons';
 import { meetings } from '../data/mockData';
 import { AnimatedBot } from './AnimatedBot';
-import { MeetingLauncher } from './MeetingLauncher';
+import { MeetingLauncher, LauncherMode } from './MeetingLauncher';
 import { MeetingCard } from './MeetingCard';
+import { DeviceStatusCard, ConnectedDevice, DeviceStatus } from './DeviceStatusCard';
 
 interface DashboardProps {
   onSelectMeeting: (meetingId: string) => void;
@@ -15,18 +16,56 @@ interface DashboardProps {
   onStopRecording?: () => void;
   onStartInPerson?: () => void;
   onStartOnline?: (url: string) => void;
+  onStartTour?: () => void;
+  onOpenRecordFlow?: () => void;
+  launcherMode?: LauncherMode;
+  onLauncherModeChange?: (mode: LauncherMode) => void;
+  /** The paired recorder, shown on home whether or not it is connected. */
+  pairedDevice?: ConnectedDevice | null;
+  deviceStatus?: DeviceStatus;
+  onConnectDevice?: () => void;
+  onForgetDevice?: () => void;
+  onDisconnectDevice?: () => void;
+  onRecordWithDevice?: () => void;
+  /** Recordings waiting on the device */
+  devicePendingCount?: number;
+  onSyncDevice?: () => void;
 }
 
-export function Dashboard({ onSelectMeeting, activeMeeting, onOpenTranscript, onStopRecording, onStartInPerson, onStartOnline }: DashboardProps) {
+export function Dashboard({ onSelectMeeting, activeMeeting, onOpenTranscript, onStopRecording, onStartInPerson, onStartOnline, onStartTour, onOpenRecordFlow, launcherMode, onLauncherModeChange, pairedDevice, deviceStatus = 'disconnected', onConnectDevice, onForgetDevice, onDisconnectDevice, onRecordWithDevice, devicePendingCount = 0, onSyncDevice }: DashboardProps) {
   return (
     <div className="flex-1 overflow-y-auto bg-transparent p-4 sm:p-6 lg:p-8">
-      <div className="mb-8">
-        <h2 className="text-2xl font-bold text-slate-800 mb-2">Good morning, Alex</h2>
-        <p className="text-slate-500">Here's what's happening with your team today.</p>
+      <div className="mb-8 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 className="text-2xl font-bold text-slate-800 mb-2">Good morning, Alex</h2>
+          <p className="text-slate-500">Here's what's happening with your team today.</p>
+        </div>
+        {onStartTour && (
+          <button
+            onClick={onStartTour}
+            className="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-transparent text-sm font-bold text-slate-600 shadow-sm hover:text-[#0061FF] hover:border-blue-200 transition-colors"
+          >
+            <Icons.BookOpen size={16} />
+            Tutorial
+          </button>
+        )}
       </div>
 
+      {pairedDevice && (
+        <DeviceStatusCard
+          device={pairedDevice}
+          status={deviceStatus}
+          onConnect={() => onConnectDevice?.()}
+          onForget={() => onForgetDevice?.()}
+          onDisconnect={() => onDisconnectDevice?.()}
+          onRecord={() => onRecordWithDevice?.()}
+          pendingCount={devicePendingCount}
+          onSync={() => onSyncDevice?.()}
+        />
+      )}
+
       {activeMeeting && (
-        <div className="mb-10 bg-gradient-to-r from-[#0061FF] to-[#3B82F6] rounded-3xl p-5 sm:p-8 text-white shadow-xl shadow-blue-200 animate-in slide-in-from-top-4 duration-500 relative overflow-hidden group">
+        <div className="mb-10 bg-gradient-to-r from-[#0061FF] to-[#3B82F6] rounded-3xl p-5 sm:p-8 text-white shadow-lg shadow-[#0061FF]/15 animate-in slide-in-from-top-4 duration-500 relative overflow-hidden group">
           <div className="absolute top-0 right-0 w-64 h-64 bg-white/10 rounded-full -translate-y-1/2 translate-x-1/2 blur-3xl group-hover:scale-110 transition-transform duration-700"></div>
 
           <div className="relative z-10 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-6">
@@ -77,11 +116,18 @@ export function Dashboard({ onSelectMeeting, activeMeeting, onOpenTranscript, on
         </div>
       )}
 
-      {!activeMeeting && (
-        <MeetingLauncher onStartInPerson={onStartInPerson} onStartOnline={onStartOnline} />
+      {/* Hidden for now: meetings start from the + button in the bottom nav */}
+      {false && !activeMeeting && (
+        <MeetingLauncher
+          onStartInPerson={onStartInPerson}
+          onStartOnline={onStartOnline}
+          onRecordMobile={onOpenRecordFlow}
+          mode={launcherMode}
+          onModeChange={onLauncherModeChange}
+        />
       )}
 
-      <div>
+      <div data-tour="recent">
         <div className="flex items-center justify-between mb-6">
           <h3 className="text-xl font-bold text-slate-800">Recent Meetings</h3>
           <button className="text-sm font-bold text-[#0061FF] hover:text-blue-700 bg-blue-50 px-3 py-1.5 rounded-lg transition-colors">View All</button>

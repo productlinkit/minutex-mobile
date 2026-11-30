@@ -58,7 +58,7 @@ export function EditSummaryModal({ isOpen, onClose, currentSummary, onSave }: Ed
             </button>
             <button
               onClick={handleSave}
-              className="px-5 py-2.5 text-sm font-bold bg-gradient-to-r from-[#0061FF] to-[#3B82F6] text-white rounded-xl hover:shadow-lg hover:shadow-blue-200 hover:-translate-y-0.5 transition-all"
+              className="px-5 py-2.5 text-sm font-bold bg-gradient-to-r from-[#0061FF] to-[#3B82F6] text-white rounded-xl hover:shadow-lg hover:shadow-[#0061FF]/15 hover:-translate-y-0.5 transition-all"
             >
               Save Changes
             </button>

@@ -24,14 +24,11 @@ interface MeetingCardProps {
   onClick: () => void;
 }
 
-const PROJECT_CONFIG: Record<string, { className: string; dot: string }> = {
-  'Weekly Meeting': { className: 'bg-blue-50 text-blue-700 border-blue-100', dot: 'bg-blue-500' },
-  'Minutex Product': { className: 'bg-violet-50 text-violet-700 border-violet-100', dot: 'bg-violet-500' },
-  'Lulladream Product': { className: 'bg-teal-50 text-teal-700 border-teal-100', dot: 'bg-teal-500' },
-};
-const DEFAULT_PROJECT = { className: 'bg-slate-50 text-slate-600 border-slate-100', dot: 'bg-slate-400' };
+/** Meeting category badge; every category uses the same blue style */
+export const CATEGORY_BADGE = 'bg-blue-50 text-[#0061FF] border-blue-100';
+export const CATEGORY_DOT = 'bg-[#0061FF]';
 
-const STATUS_CONFIG: Record<
+export const STATUS_CONFIG: Record<
   MeetingStatus,
   { label: string; className: string; dot: string; Icon: React.ElementType; pulse?: boolean }
 > = {
@@ -61,137 +58,122 @@ export function MeetingCard({ meeting, onClick }: MeetingCardProps) {
   const status = meeting.status || 'completed';
   const cfg = STATUS_CONFIG[status];
   const StatusIcon = cfg.Icon;
-  const projectCfg = meeting.projectTitle
-    ? PROJECT_CONFIG[meeting.projectTitle] || DEFAULT_PROJECT
-    : null;
 
   return (
     <div
       onClick={onClick}
-      className="group flex items-stretch gap-5 p-5 rounded-2xl bg-white border border-transparent shadow-[0_2px_10px_rgb(0,0,0,0.02)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:border-blue-100 transition-all cursor-pointer"
+      className="group flex flex-col gap-3 p-4 rounded-2xl bg-white border border-transparent shadow-[0_2px_10px_rgb(0,0,0,0.02)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:border-blue-100 transition-all cursor-pointer"
     >
-      <div className="flex flex-col gap-4 flex-1 min-w-0">
-      {/* Top: identity + status */}
-      <div className="flex items-start gap-4">
-        <div className="min-w-0 flex-1">
-          {projectCfg && (
+      {/* Top: project, status, title and meta */}
+      <div>
+          <div className="flex flex-wrap items-center gap-1.5 mb-2">
+            {meeting.projectTitle && (
+              <span
+                className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold border ${CATEGORY_BADGE}`}
+              >
+                <span className={`w-1.5 h-1.5 rounded-full ${CATEGORY_DOT}`}></span>
+                {meeting.projectTitle}
+              </span>
+            )}
             <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 mb-2 rounded-full text-[11px] font-bold border ${projectCfg.className}`}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border ${cfg.className}`}
             >
-              <span className={`w-1.5 h-1.5 rounded-full ${projectCfg.dot}`}></span>
-              {meeting.projectTitle}
-            </span>
-          )}
-          <div className="flex items-start justify-between gap-3">
-            <h4 className="font-bold text-slate-800 group-hover:text-[#0061FF] transition-colors text-lg leading-snug truncate">
-              {title}
-            </h4>
-            <span
-              className={`shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold border ${cfg.className}`}
-            >
-              <StatusIcon size={12} className={cfg.pulse ? 'animate-pulse' : ''} />
+              <StatusIcon size={11} className={cfg.pulse ? 'animate-pulse' : ''} />
               {cfg.label}
             </span>
           </div>
 
-          {/* Meta line */}
-          <div className="flex items-center flex-wrap gap-x-2 gap-y-1 text-xs text-slate-400 mt-1.5 font-medium">
-            <span className="flex items-center gap-1">
-              <Icons.Calendar size={12} className="text-slate-300" />
-              {format(meeting.date, 'MMM d, yyyy')}
-            </span>
+          <h4 className="font-bold text-slate-800 group-hover:text-[#0061FF] transition-colors text-base leading-snug truncate">
+            {title}
+          </h4>
+
+          {/* Meta line: date, time, duration and owner in one row */}
+          <div className="flex items-center gap-1.5 mt-1 text-xs text-slate-400 font-medium whitespace-nowrap min-w-0">
+            <Icons.Calendar size={12} className="text-slate-300 shrink-0" />
+            <span>{format(meeting.date, 'MMM d, yyyy')}</span>
             <span className="text-slate-300">•</span>
-            <span className="flex items-center gap-1">
-              <Icons.Clock size={12} className="text-slate-300" />
-              {format(meeting.date, 'h:mm a')}
-            </span>
+            <span>{format(meeting.date, 'h:mm a')}</span>
             <span className="text-slate-300">•</span>
             <span>{meeting.duration}</span>
             {meeting.owner && (
               <>
                 <span className="text-slate-300">•</span>
-                <span className="flex items-center gap-1">
-                  <Icons.User size={12} className="text-slate-300" />
-                  {meeting.owner}
-                </span>
+                <span className="truncate min-w-0">{meeting.owner}</span>
               </>
             )}
           </div>
-        </div>
       </div>
 
-      {/* Summary snippet */}
-      {status === 'failed' ? (
-        <p className="text-sm text-red-500 leading-relaxed line-clamp-2">
-          We couldn't generate notes for this meeting. Try re-processing the recording.
-        </p>
-      ) : status === 'processing' ? (
-        <p className="text-sm text-amber-600 leading-relaxed">
-          AI is transcribing and summarizing this meeting. Notes will be ready shortly…
-        </p>
-      ) : (
-        meeting.summary && (
-          <p className="text-sm text-slate-500 leading-relaxed line-clamp-2">{meeting.summary}</p>
-        )
-      )}
+      {/* Short description with the mindmap thumbnail beside it */}
+      <div className="flex items-start gap-3">
+        {status === 'failed' ? (
+          <p className="flex-1 min-w-0 text-sm text-red-500 leading-relaxed line-clamp-3">
+            We couldn't generate notes for this meeting. Try re-processing the recording.
+          </p>
+        ) : status === 'processing' ? (
+          <p className="flex-1 min-w-0 text-sm text-amber-600 leading-relaxed line-clamp-3">
+            AI is transcribing and summarizing this meeting. Notes will be ready shortly…
+          </p>
+        ) : (
+          <p className="flex-1 min-w-0 text-sm text-slate-500 leading-relaxed line-clamp-3">
+            {meeting.summary}
+          </p>
+        )}
 
-      {/* Bottom: participants + info chips */}
-      <div className="flex items-center justify-between gap-4 pt-1">
-        <div className="flex items-center gap-3 min-w-0">
-          <div className="flex -space-x-2.5">
-            {meeting.participants.slice(0, 4).map((p, i) => (
-              <div
-                key={i}
-                className="w-8 h-8 rounded-full bg-slate-200 border-2 border-white flex items-center justify-center text-[11px] font-bold text-slate-600 shadow-sm"
-                title={p}
-              >
-                {p.charAt(0)}
-              </div>
-            ))}
-            {meeting.participants.length > 4 && (
-              <div className="w-8 h-8 rounded-full bg-slate-100 border-2 border-white flex items-center justify-center text-[11px] font-bold text-slate-500 shadow-sm">
-                +{meeting.participants.length - 4}
-              </div>
-            )}
-          </div>
-          <span className="text-xs text-slate-400 font-medium hidden sm:inline">
-            {meeting.participants.length} participants
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {status === 'completed' && (
-            <>
-              <span
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-100 text-xs font-bold text-slate-600"
-                title="Action items"
-              >
-                <Icons.CheckCircle2 size={14} className="text-emerald-500" />
-                {meeting.actionItemsCount ?? 0}
-              </span>
-              <span
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-100 text-xs font-bold text-slate-600"
-                title="Attached files"
-              >
-                <Icons.FileText size={14} className="text-[#0061FF]" />
-                {meeting.filesCount ?? 0}
-              </span>
-            </>
+        {/* Mindmap thumbnail; a placeholder while notes aren't ready */}
+        <div className="shrink-0 w-24 aspect-[4/3] rounded-xl overflow-hidden border border-slate-100 bg-slate-50 flex items-center justify-center">
+          {status === 'completed' ? (
+            <img
+              src={mindmapImage}
+              alt="Meeting mind map"
+              className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
+            />
+          ) : status === 'processing' ? (
+            <Icons.Sparkles size={20} className="text-amber-400 animate-pulse" />
+          ) : (
+            <Icons.Network size={20} className="text-slate-300" />
           )}
         </div>
       </div>
-      </div>
 
-      {/* Right: mindmap thumbnail */}
-      {status === 'completed' && (
-        <div className="hidden sm:block shrink-0 w-44 lg:w-56 self-center aspect-video rounded-xl overflow-hidden border border-slate-100 bg-slate-50">
-          <img
-            src={mindmapImage}
-            alt="Meeting mindmap"
-            className="w-full h-full object-cover object-top group-hover:scale-105 transition-transform duration-500"
-          />
+      {/* Bottom: participants + info chips */}
+      <div className="flex items-center justify-between gap-3">
+        <div className="flex -space-x-2">
+          {meeting.participants.slice(0, 4).map((p, i) => (
+            <div
+              key={i}
+              className="w-7 h-7 rounded-full bg-slate-200 border-2 border-white flex items-center justify-center text-[10px] font-bold text-slate-600"
+              title={p}
+            >
+              {p.charAt(0)}
+            </div>
+          ))}
+          {meeting.participants.length > 4 && (
+            <div className="w-7 h-7 rounded-full bg-slate-100 border-2 border-white flex items-center justify-center text-[10px] font-bold text-slate-500">
+              +{meeting.participants.length - 4}
+            </div>
+          )}
         </div>
-      )}
+
+        {status === 'completed' && (
+          <div className="flex items-center gap-2">
+            <span
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 border border-slate-100 text-xs font-bold text-slate-600"
+              title="Action items"
+            >
+              <Icons.CheckCircle2 size={13} className="text-emerald-500" />
+              {meeting.actionItemsCount ?? 0}
+            </span>
+            <span
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-50 border border-slate-100 text-xs font-bold text-slate-600"
+              title="Attached files"
+            >
+              <Icons.FileText size={13} className="text-[#0061FF]" />
+              {meeting.filesCount ?? 0}
+            </span>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

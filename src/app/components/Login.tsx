@@ -129,7 +129,7 @@ export function Login({ onLogin }: LoginProps) {
 
       {/* Right Side - Content */}
       <div className="flex-1 flex flex-col justify-center px-4 sm:px-6 lg:px-20 xl:px-24 bg-white relative">
-        <div className="w-full max-w-sm mx-auto">
+        <div className="w-full max-w-sm mx-auto my-auto pt-10 lg:my-0 lg:pt-0">
             {/* Logo */}
             <div className="flex items-center mb-10">
                 <img src={logo} alt="Minutex" className="h-9 w-auto" />
@@ -211,7 +211,7 @@ export function Login({ onLogin }: LoginProps) {
                         <button
                             type="submit"
                             disabled={isLoading}
-                            className="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl shadow-lg shadow-blue-500/20 text-sm font-bold text-white bg-[#0061FF] hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#0061FF] transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+                            className="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl shadow-lg shadow-[#0061FF]/15 text-sm font-bold text-white bg-[#0061FF] hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#0061FF] transition-all disabled:opacity-70 disabled:cursor-not-allowed"
                         >
                             {isLoading ? (
                                 <div className="flex items-center gap-2">
@@ -357,7 +357,7 @@ export function Login({ onLogin }: LoginProps) {
                         <button
                             type="submit"
                             disabled={isLoading}
-                            className="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl shadow-lg shadow-blue-500/20 text-sm font-bold text-white bg-[#0061FF] hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#0061FF] transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+                            className="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl shadow-lg shadow-[#0061FF]/15 text-sm font-bold text-white bg-[#0061FF] hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#0061FF] transition-all disabled:opacity-70 disabled:cursor-not-allowed"
                         >
                             {isLoading ? (
                                 <div className="flex items-center gap-2">
@@ -473,7 +473,7 @@ export function Login({ onLogin }: LoginProps) {
                         <button
                             type="submit"
                             disabled={isLoading}
-                            className="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl shadow-lg shadow-blue-500/20 text-sm font-bold text-white bg-[#0061FF] hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#0061FF] transition-all disabled:opacity-70 disabled:cursor-not-allowed"
+                            className="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl shadow-lg shadow-[#0061FF]/15 text-sm font-bold text-white bg-[#0061FF] hover:bg-blue-600 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#0061FF] transition-all disabled:opacity-70 disabled:cursor-not-allowed"
                         >
                             {isLoading ? (
                                 <div className="flex items-center gap-2">
@@ -503,7 +503,7 @@ export function Login({ onLogin }: LoginProps) {
                             setEmail(''); // Clear email for privacy/UX choice
                             setViewState('login');
                         }}
-                        className="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl text-sm font-bold text-white bg-[#0061FF] hover:bg-blue-600 focus:outline-none transition-all shadow-lg shadow-blue-500/20"
+                        className="w-full flex justify-center py-3 px-4 border border-transparent rounded-xl text-sm font-bold text-white bg-[#0061FF] hover:bg-blue-600 focus:outline-none transition-all shadow-lg shadow-[#0061FF]/15"
                     >
                         Back to login
                     </button>
@@ -519,7 +519,7 @@ export function Login({ onLogin }: LoginProps) {
         </div>
         
         {/* Footer simple */}
-        <div className="absolute bottom-6 left-0 w-full text-center">
+        <div className="w-full text-center pt-8 pb-6 lg:absolute lg:bottom-6 lg:left-0 lg:p-0">
              <p className="text-xs text-slate-400">
                 © 2026 Minutex AI. All rights reserved.
                 <span className="mx-2 text-slate-300">·</span>

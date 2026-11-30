@@ -369,7 +369,7 @@ export function ShareModal({ isOpen, onClose }: ShareModalProps) {
               disabled={isLoading || (selectedToUsers.length === 0 && !toEmail)}
               className={`w-full px-6 py-3 rounded-xl font-bold transition-all duration-300 ${
                 !isLoading && (selectedToUsers.length > 0 || toEmail)
-                  ? 'bg-[#0061FF] text-white hover:bg-blue-600 hover:shadow-lg hover:shadow-blue-200' 
+                  ? 'bg-[#0061FF] text-white hover:bg-blue-600 hover:shadow-lg hover:shadow-[#0061FF]/15' 
                   : 'bg-slate-100 text-slate-400 cursor-not-allowed'
               }`}
             >

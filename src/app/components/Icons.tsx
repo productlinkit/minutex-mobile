@@ -71,7 +71,14 @@ import {
   ListChecks,
   Network,
   Wallet,
-  ShieldCheck
+  ShieldCheck,
+  Bluetooth,
+  RefreshCw,
+  ArrowUpRight,
+  BatteryMedium,
+  Flag,
+  Home,
+  MoreHorizontal
 } from 'lucide-react';
 
 export const Icons = {
@@ -146,5 +153,12 @@ export const Icons = {
   ListChecks,
   Network,
   Wallet,
-  ShieldCheck
+  ShieldCheck,
+  Bluetooth,
+  RefreshCw,
+  ArrowUpRight,
+  BatteryMedium,
+  Flag,
+  Home,
+  MoreHorizontal,
 };

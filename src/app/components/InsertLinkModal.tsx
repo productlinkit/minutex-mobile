@@ -199,7 +199,7 @@ export function InsertLinkModal({ isOpen, onClose, onSubmit }: InsertLinkModalPr
               disabled={!url || isValidating}
               className={`w-full flex items-center justify-center gap-2 py-3.5 rounded-xl font-bold transition-all duration-300 ${
                 url && !isValidating
-                  ? 'bg-gradient-to-r from-[#0061FF] to-[#3B82F6] text-white hover:shadow-lg hover:shadow-blue-200 hover:-translate-y-0.5' 
+                  ? 'bg-gradient-to-r from-[#0061FF] to-[#3B82F6] text-white hover:shadow-lg hover:shadow-[#0061FF]/15 hover:-translate-y-0.5' 
                   : 'bg-slate-100 text-slate-400 cursor-not-allowed'
               }`}
             >

@@ -95,7 +95,7 @@ export function AIPrivacyModal({ isOpen, onAccept, onDecline }: AIPrivacyModalPr
             </button>
             <button
               onClick={onAccept}
-              className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-[#0061FF] text-white text-sm font-bold shadow-lg shadow-blue-200/60 hover:bg-[#0052d6] transition-colors"
+              className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-[#0061FF] text-white text-sm font-bold shadow-lg shadow-[#0061FF]/15 hover:bg-[#0052d6] transition-colors"
             >
               <Icons.Check size={16} />
               Agree &amp; continue

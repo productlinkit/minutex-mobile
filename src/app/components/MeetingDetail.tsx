@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Icons } from './Icons';
 import { ImageWithFallback } from './figma/ImageWithFallback';
-import { meetings } from '../data/mockData';
+import { meetings, type MeetingStatus } from '../data/mockData';
+import { CATEGORY_BADGE, CATEGORY_DOT, STATUS_CONFIG } from './MeetingCard';
 import { format } from 'date-fns';
 import { ShareModal } from './ShareModal';
 import { EditSummaryModal } from './EditSummaryModal';
@@ -9,12 +10,47 @@ import { PersonTodosModal } from './PersonTodosModal';
 import { toast } from 'sonner';
 import mindmapImage from '../../imports/image-2.png';
 
+// Meeting categories seen so far; typed categories are added for the session
+const knownCategories: string[] = Array.from(
+  new Set(meetings.map((m) => m.projectTitle).filter(Boolean))
+);
+
+/** What a just-finished recording produced, shown on its meeting page. */
+export interface RecordingInfo {
+  title?: string;
+  seconds: number;
+  /** Where it was recorded, e.g. "Browser" or the device name */
+  source: string;
+  date: Date;
+}
+
 interface MeetingDetailProps {
   onBack: () => void;
   meetingId: string | null;
   showTranscript?: boolean;
   onEndLiveMeeting?: () => void;
-  onRecordingProcessed?: () => void;
+  onRecordingProcessed?: (recording?: RecordingInfo) => void;
+  /** Details for meetingId "recorded" */
+  recording?: RecordingInfo | null;
+}
+
+type MobileTab = 'summary' | 'transcript' | 'mom' | 'mindmap' | 'actions' | 'files';
+
+const PLAYBACK_RATES = [1, 1.5, 2];
+
+// "1h 15m" / "45 min" / "2h" -> seconds
+function parseDuration(text: string): number {
+  const h = /(\d+)\s*h/.exec(text);
+  const m = /(\d+)\s*m/.exec(text);
+  return (h ? +h[1] * 3600 : 0) + (m ? +m[1] * 60 : 0);
+}
+
+function formatClock(totalSeconds: number) {
+  const s = Math.floor(totalSeconds);
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  const sec = (s % 60).toString().padStart(2, '0');
+  return h ? `${h}:${m.toString().padStart(2, '0')}:${sec}` : `${m}:${sec}`;
 }
 
 interface Todo {
@@ -62,7 +98,12 @@ const DEFAULT_PERSON_TASKS: PersonTask[] = [
   },
 ];
 
-export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndLiveMeeting, onRecordingProcessed }: MeetingDetailProps) {
+export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndLiveMeeting, onRecordingProcessed, recording }: MeetingDetailProps) {
+  // Phone layout: tab + simulated audio player state
+  const [mobileTab, setMobileTab] = useState<MobileTab>('summary');
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [playhead, setPlayhead] = useState(0);
+  const [rateIndex, setRateIndex] = useState(0);
   const isLive = meetingId === 'live';
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
@@ -158,7 +199,7 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
     if (processStep >= PROCESS_STEPS.length) {
       const done = setTimeout(() => {
         onRecordingProcessed
-          ? onRecordingProcessed()
+          ? onRecordingProcessed({ seconds: elapsed, source: 'Browser', date: new Date() })
           : onEndLiveMeeting
           ? onEndLiveMeeting()
           : onBack();
@@ -171,19 +212,20 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
 
   const liveMeeting = {
     id: 'live',
-    projectTitle: 'Meeting',
+    projectTitle: '',
     meetingTitle: 'Recording',
     date: new Date(),
     duration: 'Ongoing',
     participants: ['Alex (You)'],
   };
 
+  const recordedDate = recording?.date ?? new Date();
   const recordedMeeting = {
     id: 'recorded',
-    title: 'Recorded Session',
-    projectTitle: 'Meeting',
-    date: new Date(),
-    duration: formatElapsed(elapsed) === '00:00:00' ? '—' : formatElapsed(elapsed),
+    title: recording?.title || `Recording ${format(recordedDate, 'dd/MM/yyyy, HH:mm')}`,
+    projectTitle: '',
+    date: recordedDate,
+    duration: recording?.seconds ? formatElapsed(recording.seconds) : '—',
     participants: ['Alex (You)'],
   };
 
@@ -193,13 +235,59 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
     ? recordedMeeting
     : (meetings.find(m => m.id === meetingId) || meetings[0]);
 
+  const isRecordedMeeting = meetingId === 'recorded';
+  const meetingStatus: string = (meeting as any).status ?? 'completed';
+  const audioSeconds = Math.max(
+    isRecordedMeeting ? recording?.seconds ?? 0 : parseDuration(String(meeting.duration)),
+    1
+  );
+  const recordingSource = isRecordedMeeting ? recording?.source ?? 'Browser' : 'Online meeting';
+
+  // Fresh player for every meeting
+  useEffect(() => {
+    setMobileTab('summary');
+    setIsPlaying(false);
+    setPlayhead(0);
+    setRateIndex(0);
+  }, [meetingId]);
+
+  // Simulated playback (no real audio file in this prototype)
+  useEffect(() => {
+    if (!isPlaying) return;
+    const rate = PLAYBACK_RATES[rateIndex];
+    const id = window.setInterval(() => {
+      setPlayhead((p) => {
+        const next = p + 0.25 * rate;
+        if (next >= audioSeconds) {
+          setIsPlaying(false);
+          return audioSeconds;
+        }
+        return next;
+      });
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [isPlaying, rateIndex, audioSeconds]);
+
+  const togglePlay = () => {
+    if (!isPlaying && playhead >= audioSeconds) setPlayhead(0);
+    setIsPlaying((p) => !p);
+  };
+
+  const seek = (e: React.PointerEvent<HTMLDivElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const ratio = Math.min(Math.max((e.clientX - rect.left) / rect.width, 0), 1);
+    setPlayhead(ratio * audioSeconds);
+  };
+
   const defaultTitle = meeting.title || meeting.meetingTitle || '';
   const defaultProject = meeting.projectTitle || '';
   const [meetingTitle, setMeetingTitle] = useState(defaultTitle);
   const [projectTitle, setProjectTitle] = useState(defaultProject);
   const [isEditingProject, setIsEditingProject] = useState(false);
 
-  const PROJECT_OPTIONS = ['Weekly Meeting', 'Minutex Product', 'Lulladream Product'];
+  // Categories already used, plus any typed in this session
+  const [categoryOptions, setCategoryOptions] = useState<string[]>(() => [...knownCategories]);
+  const [categoryDraft, setCategoryDraft] = useState('');
 
   // Reset the title/project whenever a different meeting is opened
   useEffect(() => {
@@ -211,7 +299,23 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
 
   const startEditTitle = () => {
     setTitleDraft(meetingTitle);
+    setCategoryDraft(projectTitle);
     setIsEditingTitle(true);
+  };
+
+  // Phone edit form: saves the title and the category together
+  const saveDetails = () => {
+    const title = titleDraft.trim();
+    if (title) setMeetingTitle(title);
+    const category = categoryDraft.trim().replace(/\s+/g, ' ');
+    // Reuse the existing spelling when the typed name only differs in case
+    const existing = categoryOptions.find((c) => c.toLowerCase() === category.toLowerCase());
+    if (category && !existing) {
+      knownCategories.push(category);
+      setCategoryOptions([...knownCategories]);
+    }
+    setProjectTitle(existing ?? category);
+    setIsEditingTitle(false);
   };
 
   const saveTitle = () => {
@@ -282,6 +386,132 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
     }
   };
 
+  const renderActionItems = () => (
+    <div>
+      <div className="flex items-center justify-between mb-4">
+        <h3 className="font-bold text-[#1e3a8a] flex items-center gap-2 text-lg">
+          <Icons.List className="text-[#0061FF]" size={24} />
+          Action Items
+        </h3>
+      </div>
+      <div className="space-y-3">
+        {personTasks.length === 0 && (
+          <div className="flex flex-col items-center text-center px-4 py-8 border border-dashed border-slate-200 rounded-xl bg-slate-50/60">
+            <div className="w-12 h-12 rounded-2xl bg-white border border-slate-100 flex items-center justify-center text-slate-300 mb-3 shadow-sm">
+              <Icons.ListChecks size={22} />
+            </div>
+            <p className="text-sm font-bold text-slate-600">No action items yet</p>
+            <p className="text-xs text-slate-400 mt-1 max-w-[15rem]">
+              Assign follow-ups from this meeting to keep everyone on track.
+            </p>
+          </div>
+        )}
+        {personTasks.map((person) => {
+          const completedCount = person.todos.filter(t => t.done).length;
+          const totalCount = person.todos.length;
+
+          return (
+            <div
+              key={person.id}
+              className="p-4 border rounded-xl transition-all bg-white border-gray-100 hover:border-[#60a5fa] hover:bg-slate-50 group/item shadow-sm"
+            >
+              <div className="flex items-center justify-between mb-3">
+                <p className="font-bold text-[#1e3a8a] text-base">
+                  {person.personName}
+                </p>
+                <span className="text-xs px-2.5 py-1 rounded-md font-semibold bg-purple-50 text-purple-600 border border-purple-100">
+                  Assigned
+                </span>
+              </div>
+
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm text-gray-500">
+                  <Icons.Clock size={14} />
+                  <span>{completedCount} of {totalCount} tasks completed</span>
+                </div>
+
+                <button
+                  onClick={() => handleViewPersonTodos(person)}
+                  className="flex items-center gap-1.5 text-xs font-bold text-[#0061FF] hover:text-blue-600 px-3 py-1.5 hover:bg-blue-50 rounded-lg transition-colors"
+                >
+                  <Icons.Eye size={14} />
+                  View
+                </button>
+              </div>
+            </div>
+          );
+        })}
+
+        {/* Add Action Item */}
+        <button
+          onClick={() => toast.success('Action item added')}
+          className="w-full flex items-center justify-center gap-2 p-3 border-2 border-dashed border-[#bfdbfe] rounded-xl text-sm font-bold text-[#0061FF] hover:border-[#60a5fa] hover:bg-[#eff6ff] transition-all"
+        >
+          <Icons.Plus size={16} />
+          Add Action Item
+        </button>
+      </div>
+    </div>
+  );
+
+  const renderUploads = (inputId: string, bordered = true) => (
+    <div className={bordered ? 'pt-6 border-t border-gray-100' : undefined}>
+      <h3 className="font-bold text-[#1e3a8a] mb-4 text-lg">Upload Files</h3>
+  
+      {/* File Upload Form */}
+      <div className="mb-4">
+        <label 
+          htmlFor={inputId} 
+          className="flex flex-col items-center justify-center w-full p-6 border-2 border-dashed border-[#bfdbfe] rounded-xl hover:border-[#60a5fa] hover:bg-[#eff6ff] transition-all cursor-pointer group"
+        >
+          <div className="flex flex-col items-center">
+            <Icons.Upload size={32} className="text-[#1e40af] mb-2 group-hover:text-[#0061FF] transition-colors" />
+            <span className="text-sm font-bold text-[#1e40af] mb-1 group-hover:text-[#0061FF] transition-colors">
+              Click to upload files
+            </span>
+            <span className="text-xs text-gray-400">
+              PDF, DOC, DOCX, XLS, XLSX (Max 10MB)
+            </span>
+          </div>
+          <input 
+            id={inputId} 
+            type="file" 
+            multiple 
+            className="hidden"
+            onChange={handleFileUpload}
+            accept=".pdf,.doc,.docx,.xls,.xlsx"
+          />
+        </label>
+      </div>
+
+      {/* Uploaded Files List */}
+      {uploadedFiles.length > 0 && (
+        <div className="space-y-2">
+          {uploadedFiles.map((file, index) => (
+            <div 
+              key={index} 
+              className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-100 hover:border-[#bfdbfe] transition-colors"
+            >
+              <div className="flex items-center gap-3 flex-1 min-w-0">
+                <Icons.FileText size={18} className="text-[#0061FF] shrink-0" />
+                <span className="text-sm font-medium text-gray-700 truncate">{file.name}</span>
+                <span className="text-xs text-gray-400 shrink-0">
+                  {(file.size / 1024).toFixed(1)} KB
+                </span>
+              </div>
+              <button
+                onClick={() => removeFile(index)}
+                className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors shrink-0"
+              >
+                <Icons.X size={16} />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+
   const renderLiveNotice = (title: string, desc: string) => (
     <div className="max-w-3xl mx-auto">
       <div className="bg-white rounded-2xl border border-dashed border-blue-200 p-10 sm:p-14 text-center shadow-sm">
@@ -303,7 +533,7 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
     <div className="max-w-3xl mx-auto">
       <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-8">
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#0061FF] to-[#3B82F6] flex items-center justify-center text-white shadow-lg shadow-blue-200 shrink-0">
+          <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#0061FF] to-[#3B82F6] flex items-center justify-center text-white shadow-lg shadow-[#0061FF]/15 shrink-0">
             <Icons.Sparkles size={24} />
           </div>
           <div>
@@ -368,8 +598,399 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
     </div>
   );
 
+  // Phone layout, modelled on the Minutex mobile app
+  const renderMobile = () => {
+    const statusCfg = STATUS_CONFIG[meetingStatus as MeetingStatus] ?? STATUS_CONFIG.completed;
+    const StatusIcon = statusCfg.Icon;
+        const meetingOwner: string | undefined = (meeting as { owner?: string }).owner;
+    const progress = audioSeconds ? (playhead / audioSeconds) * 100 : 0;
+    const mobileTabs: { id: MobileTab; label: string; count?: number }[] = [
+      { id: 'summary', label: 'Summary' },
+      { id: 'transcript', label: 'Transcript', count: transcriptData.length },
+      { id: 'mom', label: 'MoM' },
+      { id: 'mindmap', label: 'Mind Map' },
+      { id: 'actions', label: 'Actions', count: personTasks.length },
+      { id: 'files', label: 'Files', count: uploadedFiles.length },
+    ];
+
+    return (
+      <div className="lg:hidden flex-1 min-w-0 flex flex-col min-h-0 bg-transparent">
+        {/* Top bar */}
+        <div className="shrink-0 flex items-center gap-1 px-2 py-2.5">
+          <button onClick={onBack} aria-label="Back" className="p-2.5 rounded-xl text-slate-700 hover:bg-slate-100">
+            <Icons.ArrowLeft size={22} />
+          </button>
+          <h1 className="flex-1 text-center text-lg font-bold text-slate-900 pl-16">Meeting</h1>
+          <button onClick={startEditTitle} aria-label="Edit title" className="p-2.5 rounded-xl text-slate-700 hover:bg-slate-100">
+            <Icons.Edit size={20} />
+          </button>
+          <button
+            onClick={() => toast.success('Exporting meeting notes…')}
+            aria-label="Download notes"
+            className="p-2.5 rounded-xl text-slate-700 hover:bg-slate-100"
+          >
+            <Icons.Download size={20} />
+          </button>
+          <button onClick={() => setIsShareModalOpen(true)} aria-label="Share" className="p-2.5 rounded-xl text-slate-700 hover:bg-slate-100">
+            <Icons.Share2 size={20} />
+          </button>
+        </div>
+
+        <div className="flex-1 overflow-y-auto px-4 pt-4 pb-8 space-y-4">
+          {/* Overview: same details as the meeting card, without a card */}
+          <section className="px-1 pt-1 pb-2">
+            {isEditingTitle ? (
+              <form
+                onSubmit={(e) => { e.preventDefault(); saveDetails(); }}
+                onKeyDown={(e) => { if (e.key === 'Escape') setIsEditingTitle(false); }}
+                className="mb-1"
+              >
+                <label htmlFor="meeting-category" className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1.5">
+                  Category
+                </label>
+                <input
+                  id="meeting-category"
+                  value={categoryDraft}
+                  onChange={(e) => setCategoryDraft(e.target.value)}
+                  placeholder="Type a category or pick one below"
+                  autoComplete="off"
+                  className="w-full px-3 py-2.5 text-sm font-medium text-slate-800 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+                />
+                {(() => {
+                  const query = categoryDraft.trim().toLowerCase();
+                  const matches = categoryOptions.filter((c) => c.toLowerCase().includes(query));
+                  const isNew = query && !categoryOptions.some((c) => c.toLowerCase() === query);
+                  return (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {isNew && (
+                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border border-dashed border-blue-200 text-[#0061FF]">
+                          <Icons.Plus size={12} />
+                          New: {categoryDraft.trim()}
+                        </span>
+                      )}
+                      {(query ? matches : categoryOptions).map((option) => {
+                        const isSelected = option.toLowerCase() === query;
+                        return (
+                          <button
+                            key={option}
+                            type="button"
+                            onClick={() => setCategoryDraft(option)}
+                            aria-pressed={isSelected}
+                            className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold border transition-colors ${
+                              isSelected ? CATEGORY_BADGE : 'bg-white text-slate-500 border-slate-200'
+                            }`}
+                          >
+                            {isSelected ? <Icons.Check size={12} /> : <span className={`w-1.5 h-1.5 rounded-full ${CATEGORY_DOT}`} />}
+                            {option}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  );
+                })()}
+
+                <label htmlFor="meeting-title" className="block text-[11px] font-bold text-slate-400 uppercase tracking-wider mt-4 mb-1.5">
+                  Title
+                </label>
+                <input
+                  id="meeting-title"
+                  autoFocus
+                  value={titleDraft}
+                  onChange={(e) => setTitleDraft(e.target.value)}
+                  aria-label="Meeting title"
+                  className="w-full px-3 py-2.5 text-lg font-bold text-slate-900 bg-white border border-slate-200 rounded-xl focus:outline-none focus:border-blue-300 focus:ring-2 focus:ring-blue-100"
+                />
+
+                <div className="mt-3 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setIsEditingTitle(false)}
+                    className="flex-1 py-2.5 rounded-xl bg-white border border-slate-200 text-sm font-bold text-slate-600"
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" className="flex-1 py-2.5 rounded-xl bg-[#0061FF] text-white text-sm font-bold">
+                    Save
+                  </button>
+                </div>
+              </form>
+            ) : (
+              <>
+                <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                  {isRecordedMeeting && (
+                    <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold border bg-red-50 text-red-600 border-red-100">
+                      <span className="w-1.5 h-1.5 rounded-full bg-red-500" />
+                      Recording
+                    </span>
+                  )}
+                  {projectTitle ? (
+                    <button
+                      onClick={startEditTitle}
+                      aria-label={`Category: ${projectTitle}. Edit`}
+                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-bold border ${CATEGORY_BADGE}`}
+                    >
+                      <span className={`w-1.5 h-1.5 rounded-full ${CATEGORY_DOT}`} />
+                      {projectTitle}
+                    </button>
+                  ) : (
+                    <button
+                      onClick={startEditTitle}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border border-dashed border-slate-300 text-slate-400"
+                    >
+                      <Icons.Plus size={11} />
+                      Add category
+                    </button>
+                  )}
+                  <span
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border ${statusCfg.className}`}
+                  >
+                    <StatusIcon size={11} className={statusCfg.pulse ? 'animate-pulse' : ''} />
+                    {statusCfg.label}
+                  </span>
+                </div>
+                <h2 className="text-2xl font-bold text-slate-900 leading-snug">{meetingTitle}</h2>
+              </>
+            )}
+
+            {/* Date, time, duration and owner */}
+            <div className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-400 font-medium whitespace-nowrap min-w-0">
+              <Icons.Calendar size={12} className="text-slate-300 shrink-0" />
+              <span>{format(meeting.date, 'MMM d, yyyy')}</span>
+              <span className="text-slate-300">•</span>
+              <span>{format(meeting.date, 'h:mm a')}</span>
+              <span className="text-slate-300">•</span>
+              <span>{meeting.duration}</span>
+              {meetingOwner && (
+                <>
+                  <span className="text-slate-300">•</span>
+                  <span className="truncate min-w-0">{meetingOwner}</span>
+                </>
+              )}
+            </div>
+
+            {/* Participants and where the audio came from */}
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="flex -space-x-2">
+                  {meeting.participants.slice(0, 4).map((p: string, i: number) => (
+                    <div
+                      key={i}
+                      title={p}
+                      className="w-7 h-7 rounded-full bg-slate-200 border-2 border-white flex items-center justify-center text-[10px] font-bold text-slate-600"
+                    >
+                      {p.charAt(0)}
+                    </div>
+                  ))}
+                  {meeting.participants.length > 4 && (
+                    <div className="w-7 h-7 rounded-full bg-slate-100 border-2 border-white flex items-center justify-center text-[10px] font-bold text-slate-500">
+                      +{meeting.participants.length - 4}
+                    </div>
+                  )}
+                </div>
+                <span className="text-xs text-slate-400 font-medium truncate">
+                  {meeting.participants.length} participant{meeting.participants.length === 1 ? '' : 's'}
+                </span>
+              </div>
+              <span className="shrink-0 inline-flex items-center gap-1 text-xs font-medium text-slate-400">
+                {isRecordedMeeting ? <Icons.Mic size={12} /> : <Icons.Video size={12} />}
+                {recordingSource}
+              </span>
+            </div>
+          </section>
+
+          {/* Recording player */}
+          <section className="rounded-3xl bg-white p-4 shadow-[0_2px_10px_rgb(0,0,0,0.02)]">
+            <div className="flex items-center gap-3 mb-3">
+              <span className="w-9 h-9 rounded-full bg-blue-50 text-[#0061FF] flex items-center justify-center">
+                <Icons.Mic size={18} />
+              </span>
+              <h3 className="text-base font-bold text-slate-800">Meeting Recording</h3>
+            </div>
+            <div className="flex items-center gap-3">
+              <button
+                onClick={togglePlay}
+                aria-label={isPlaying ? 'Pause recording' : 'Play recording'}
+                className="w-12 h-12 shrink-0 rounded-full bg-[#0061FF] text-white flex items-center justify-center shadow-lg shadow-[#0061FF]/15 active:scale-95 transition-transform"
+              >
+                {isPlaying ? <Icons.Pause size={20} fill="currentColor" /> : <Icons.Play size={20} fill="currentColor" className="ml-0.5" />}
+              </button>
+              <div className="flex-1 min-w-0">
+                <div
+                  role="slider"
+                  aria-label="Playback position"
+                  aria-valuemin={0}
+                  aria-valuemax={Math.round(audioSeconds)}
+                  aria-valuenow={Math.round(playhead)}
+                  onPointerDown={seek}
+                  className="py-2 cursor-pointer"
+                >
+                  <div className="h-1.5 rounded-full bg-slate-200 overflow-hidden">
+                    <div className="h-full bg-[#0061FF] rounded-full" style={{ width: `${progress}%` }} />
+                  </div>
+                </div>
+                <div className="flex justify-between text-xs text-slate-500 tabular-nums">
+                  <span>{formatClock(playhead)}</span>
+                  <span>{formatClock(audioSeconds)}</span>
+                </div>
+              </div>
+              <button
+                onClick={() => setRateIndex((i) => (i + 1) % PLAYBACK_RATES.length)}
+                aria-label="Playback speed"
+                className="shrink-0 w-11 h-11 rounded-xl border border-slate-200 bg-white text-sm font-bold text-slate-700"
+              >
+                {PLAYBACK_RATES[rateIndex]}x
+              </button>
+              <button
+                onClick={() => toast.success('Downloading recording…')}
+                aria-label="Download recording"
+                className="shrink-0 w-11 h-11 rounded-xl border border-slate-200 bg-white text-slate-700 flex items-center justify-center"
+              >
+                <Icons.Download size={18} />
+              </button>
+            </div>
+          </section>
+
+          {/* Tabs (scroll sideways on narrow screens) */}
+          <div role="tablist" className="flex items-center rounded-full bg-white p-1.5 overflow-x-auto shadow-[0_2px_10px_rgb(0,0,0,0.02)]">
+            {mobileTabs.map((tab) => (
+              <button
+                key={tab.id}
+                role="tab"
+                aria-selected={mobileTab === tab.id}
+                onClick={(e) => {
+                  setMobileTab(tab.id);
+                  // Keep the chosen tab fully visible in the scrolling bar
+                  e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                }}
+                className={`shrink-0 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-full text-sm font-semibold whitespace-nowrap transition-colors ${
+                  mobileTab === tab.id ? 'bg-[#0061FF] text-white shadow-md shadow-[#0061FF]/15' : 'text-slate-600'
+                }`}
+              >
+                {tab.label}
+                {!!tab.count && (
+                  <span
+                    className={`min-w-5 h-5 px-1.5 rounded-full text-[11px] font-bold flex items-center justify-center ${
+                      mobileTab === tab.id ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-500'
+                    }`}
+                  >
+                    {tab.count}
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+
+          {/* Tab content */}
+          <section className="rounded-3xl bg-white p-5 text-slate-700 leading-relaxed shadow-[0_2px_10px_rgb(0,0,0,0.02)]">
+            {mobileTab === 'summary' && (
+              <>
+                <div className="flex items-center justify-between gap-3 mb-5">
+                  <h3 className="text-xl font-bold text-slate-900">AI Summary</h3>
+                  <div className="flex items-center gap-2 text-sm font-semibold text-[#0061FF]">
+                    <button onClick={() => setIsEditSummaryOpen(true)}>Edit</button>
+                    <span className="w-1 h-1 rounded-full bg-slate-300" />
+                    <button onClick={() => toast.success('Regenerating summary…')}>Regenerate</button>
+                  </div>
+                </div>
+                <h4 className="text-lg font-bold text-slate-900 mb-4">MINUTES OF MEETING</h4>
+                <h5 className="font-bold text-slate-900 mb-2">Meeting Information</h5>
+                <ul className="space-y-1.5 mb-6 list-disc pl-5 marker:text-slate-400">
+                  <li><span className="font-bold text-slate-900">Date</span>: {format(meeting.date, 'd MMMM yyyy')}</li>
+                  <li><span className="font-bold text-slate-900">Participants</span>: {meeting.participants.join(', ')}</li>
+                  <li><span className="font-bold text-slate-900">Duration</span>: {meeting.duration}</li>
+                </ul>
+                <h5 className="font-bold text-slate-900 mb-2">Meeting Summary</h5>
+                <p className="mb-6">{aiSummary}</p>
+                <h5 className="font-bold text-slate-900 mb-2">Key Points</h5>
+                <ol className="space-y-2 list-decimal pl-5 marker:font-semibold marker:text-slate-400">
+                  {momItems.map((item, i) => (
+                    <li key={i} className="pl-1">{item}</li>
+                  ))}
+                </ol>
+              </>
+            )}
+
+            {mobileTab === 'transcript' && (
+              <div className="space-y-5">
+                {transcriptData.map((entry) => {
+                  const person = participants[entry.speaker as keyof typeof participants];
+                  return (
+                    <div key={entry.id} className="flex gap-3">
+                      <ImageWithFallback
+                        src={person.avatar}
+                        alt={person.name}
+                        className="w-9 h-9 shrink-0 rounded-full object-cover border border-slate-200"
+                      />
+                      <div className="min-w-0">
+                        <p className="text-sm">
+                          <span className="font-bold text-slate-900">{person.name}</span>
+                          <span className="ml-2 text-xs text-slate-400">{entry.time}</span>
+                        </p>
+                        <p className="mt-1 text-[15px]">{entry.text}</p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {mobileTab === 'mom' && (
+              <>
+                <h3 className="text-xl font-bold text-slate-900 mb-4">Minutes of Meeting</h3>
+                <div className="space-y-3">
+                  {momItems.map((item, i) => (
+                    <div key={i} className="flex items-start gap-3">
+                      <span className="mt-2 w-1.5 h-1.5 rounded-full bg-[#0061FF] shrink-0" />
+                      <span>{item}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+
+            {mobileTab === 'mindmap' && (
+              <>
+                <h3 className="text-xl font-bold text-slate-900 mb-4">Mind Map</h3>
+                <img src={mindmapImage} alt="Meeting mind map" className="w-full rounded-2xl border border-slate-100" />
+              </>
+            )}
+
+            {mobileTab === 'actions' && renderActionItems()}
+
+            {mobileTab === 'files' && renderUploads('file-upload-mobile', false)}
+          </section>
+        </div>
+      </div>
+    );
+  };
+
   return (
-    <div className="relative flex-1 flex flex-col h-full overflow-hidden bg-white">
+    <>
+      <ShareModal 
+      isOpen={isShareModalOpen} 
+      onClose={() => setIsShareModalOpen(false)} 
+    />
+
+    <EditSummaryModal
+      isOpen={isEditSummaryOpen}
+      onClose={() => setIsEditSummaryOpen(false)}
+      currentSummary={aiSummary}
+      onSave={setAiSummary}
+    />
+
+    {selectedPerson && (
+      <PersonTodosModal
+        isOpen={isPersonTodosOpen}
+        onClose={() => setIsPersonTodosOpen(false)}
+        personName={selectedPerson.personName}
+        todos={selectedPerson.todos}
+        onSave={handleSavePersonTodos}
+      />
+    )}
+
+    {!isLive && renderMobile()}
+
+    <div className={`relative flex-1 flex-col h-full overflow-hidden bg-white ${isLive ? 'flex' : 'hidden lg:flex'}`}>
       {/* Header */}
       <div className="border-b border-gray-100 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-white shrink-0">
         <div className="flex items-center gap-3 sm:gap-4 min-w-0">
@@ -443,7 +1064,7 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
                   onBlur={() => setIsEditingProject(false)}
                   className="px-2 py-0.5 rounded-md bg-white border border-[#bfdbfe] text-slate-700 text-xs font-bold focus:outline-none focus:ring-2 focus:ring-blue-100"
                 >
-                  {PROJECT_OPTIONS.map((p) => (
+                  {categoryOptions.map((p) => (
                     <option key={p} value={p}>{p}</option>
                   ))}
                 </select>
@@ -451,10 +1072,10 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
                 <button
                   onClick={() => setIsEditingProject(true)}
                   className="group/proj inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md bg-slate-50 text-slate-600 border border-slate-100 hover:border-[#bfdbfe] hover:bg-blue-50 transition-colors text-xs font-bold"
-                  title="Edit project"
+                  title="Edit category"
                 >
                   <Icons.Building size={12} className="text-slate-400 group-hover/proj:text-[#0061FF]" />
-                  {projectTitle || 'Set project'}
+                  {projectTitle || 'Set category'}
                   <Icons.Edit size={11} className="text-slate-300 group-hover/proj:text-[#0061FF]" />
                 </button>
               )}
@@ -496,28 +1117,6 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
           </button>
         </div>
       </div>
-
-      <ShareModal 
-        isOpen={isShareModalOpen} 
-        onClose={() => setIsShareModalOpen(false)} 
-      />
-
-      <EditSummaryModal
-        isOpen={isEditSummaryOpen}
-        onClose={() => setIsEditSummaryOpen(false)}
-        currentSummary={aiSummary}
-        onSave={setAiSummary}
-      />
-
-      {selectedPerson && (
-        <PersonTodosModal
-          isOpen={isPersonTodosOpen}
-          onClose={() => setIsPersonTodosOpen(false)}
-          personName={selectedPerson.personName}
-          todos={selectedPerson.todos}
-          onSave={handleSavePersonTodos}
-        />
-      )}
 
       <div className="flex-1 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden">
         {/* Main Transcript Area */}
@@ -758,133 +1357,14 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
             )}
 
             <div className="grid grid-cols-1 gap-8">
-              {/* Action Items - Person Based */}
-              <div>
-                <div className="flex items-center justify-between mb-4">
-                  <h3 className="font-bold text-[#1e3a8a] flex items-center gap-2 text-lg">
-                    <Icons.List className="text-[#0061FF]" size={24} />
-                    Action Items
-                  </h3>
-                </div>
-                <div className="space-y-3">
-                  {personTasks.length === 0 && (
-                    <div className="flex flex-col items-center text-center px-4 py-8 border border-dashed border-slate-200 rounded-xl bg-slate-50/60">
-                      <div className="w-12 h-12 rounded-2xl bg-white border border-slate-100 flex items-center justify-center text-slate-300 mb-3 shadow-sm">
-                        <Icons.ListChecks size={22} />
-                      </div>
-                      <p className="text-sm font-bold text-slate-600">No action items yet</p>
-                      <p className="text-xs text-slate-400 mt-1 max-w-[15rem]">
-                        Assign follow-ups from this meeting to keep everyone on track.
-                      </p>
-                    </div>
-                  )}
-                  {personTasks.map((person) => {
-                    const completedCount = person.todos.filter(t => t.done).length;
-                    const totalCount = person.todos.length;
+              {renderActionItems()}
 
-                    return (
-                      <div
-                        key={person.id}
-                        className="p-4 border rounded-xl transition-all bg-white border-gray-100 hover:border-[#60a5fa] hover:bg-slate-50 group/item shadow-sm"
-                      >
-                        <div className="flex items-center justify-between mb-3">
-                          <p className="font-bold text-[#1e3a8a] text-base">
-                            {person.personName}
-                          </p>
-                          <span className="text-xs px-2.5 py-1 rounded-md font-semibold bg-purple-50 text-purple-600 border border-purple-100">
-                            Assigned
-                          </span>
-                        </div>
-
-                        <div className="flex items-center justify-between">
-                          <div className="flex items-center gap-2 text-sm text-gray-500">
-                            <Icons.Clock size={14} />
-                            <span>{completedCount} of {totalCount} tasks completed</span>
-                          </div>
-
-                          <button
-                            onClick={() => handleViewPersonTodos(person)}
-                            className="flex items-center gap-1.5 text-xs font-bold text-[#0061FF] hover:text-blue-600 px-3 py-1.5 hover:bg-blue-50 rounded-lg transition-colors"
-                          >
-                            <Icons.Eye size={14} />
-                            View
-                          </button>
-                        </div>
-                      </div>
-                    );
-                  })}
-
-                  {/* Add Action Item */}
-                  <button
-                    onClick={() => toast.success('Action item added')}
-                    className="w-full flex items-center justify-center gap-2 p-3 border-2 border-dashed border-[#bfdbfe] rounded-xl text-sm font-bold text-[#0061FF] hover:border-[#60a5fa] hover:bg-[#eff6ff] transition-all"
-                  >
-                    <Icons.Plus size={16} />
-                    Add Action Item
-                  </button>
-                </div>
-              </div>
-
-              {/* Upload Files */}
-              <div className="pt-6 border-t border-gray-100">
-                <h3 className="font-bold text-[#1e3a8a] mb-4 text-lg">Upload Files</h3>
-                
-                {/* File Upload Form */}
-                <div className="mb-4">
-                  <label 
-                    htmlFor="file-upload" 
-                    className="flex flex-col items-center justify-center w-full p-6 border-2 border-dashed border-[#bfdbfe] rounded-xl hover:border-[#60a5fa] hover:bg-[#eff6ff] transition-all cursor-pointer group"
-                  >
-                    <div className="flex flex-col items-center">
-                      <Icons.Upload size={32} className="text-[#1e40af] mb-2 group-hover:text-[#0061FF] transition-colors" />
-                      <span className="text-sm font-bold text-[#1e40af] mb-1 group-hover:text-[#0061FF] transition-colors">
-                        Click to upload files
-                      </span>
-                      <span className="text-xs text-gray-400">
-                        PDF, DOC, DOCX, XLS, XLSX (Max 10MB)
-                      </span>
-                    </div>
-                    <input 
-                      id="file-upload" 
-                      type="file" 
-                      multiple 
-                      className="hidden"
-                      onChange={handleFileUpload}
-                      accept=".pdf,.doc,.docx,.xls,.xlsx"
-                    />
-                  </label>
-                </div>
-
-                {/* Uploaded Files List */}
-                {uploadedFiles.length > 0 && (
-                  <div className="space-y-2">
-                    {uploadedFiles.map((file, index) => (
-                      <div 
-                        key={index} 
-                        className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-100 hover:border-[#bfdbfe] transition-colors"
-                      >
-                        <div className="flex items-center gap-3 flex-1 min-w-0">
-                          <Icons.FileText size={18} className="text-[#0061FF] shrink-0" />
-                          <span className="text-sm font-medium text-gray-700 truncate">{file.name}</span>
-                          <span className="text-xs text-gray-400 shrink-0">
-                            {(file.size / 1024).toFixed(1)} KB
-                          </span>
-                        </div>
-                        <button
-                          onClick={() => removeFile(index)}
-                          className="p-1.5 text-gray-400 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors shrink-0"
-                        >
-                          <Icons.X size={16} />
-                        </button>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
+              {renderUploads('file-upload')}
             </div>
           </div>
         </div>
       </div>
     </div>
+    </>
   );
 }

@@ -165,7 +165,7 @@ export function AddEventModal({ isOpen, onClose, onAddEvent, initialDate }: AddE
             </button>
             <button 
               type="submit"
-              className="flex-1 py-2.5 bg-[#0061FF] text-white rounded-xl text-sm font-bold hover:bg-blue-600 shadow-lg shadow-blue-200 transition-all"
+              className="flex-1 py-2.5 bg-[#0061FF] text-white rounded-xl text-sm font-bold hover:bg-blue-600 shadow-lg shadow-[#0061FF]/15 transition-all"
             >
               Add Event
             </button>

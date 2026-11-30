@@ -154,7 +154,7 @@ export function RoleManagement() {
         </div>
         <button 
           onClick={() => handleOpenModal()}
-          className="flex items-center gap-2 bg-[#0061FF] text-white px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-blue-600 transition-all shadow-lg shadow-blue-200 hover:shadow-xl hover:scale-105 active:scale-95"
+          className="flex items-center gap-2 bg-[#0061FF] text-white px-4 py-2.5 rounded-xl font-bold text-sm hover:bg-blue-600 transition-all shadow-lg shadow-[#0061FF]/15 hover:shadow-xl hover:scale-105 active:scale-95"
         >
             <Icons.Plus size={18} />
             Create Role
@@ -329,7 +329,7 @@ export function RoleManagement() {
                         </button>
                         <button 
                             type="submit" 
-                            className="flex-1 py-2.5 bg-[#0061FF] text-white font-bold rounded-xl hover:bg-blue-600 shadow-lg shadow-blue-200 transition-all"
+                            className="flex-1 py-2.5 bg-[#0061FF] text-white font-bold rounded-xl hover:bg-blue-600 shadow-lg shadow-[#0061FF]/15 transition-all"
                         >
                             {editingRole ? 'Save Changes' : 'Create Role'}
                         </button>

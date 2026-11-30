@@ -197,7 +197,7 @@ export function UpgradePlan({ onBack, onSuccess, currentPlanId = 'free' }: Upgra
                   key={plan.id}
                   className={`relative rounded-3xl p-6 sm:p-7 border backdrop-blur-xl transition-all ${
                     plan.popular
-                      ? 'bg-blue-50/50 border-[#0061FF] shadow-lg shadow-blue-100'
+                      ? 'bg-blue-50/50 border-[#0061FF] shadow-lg shadow-[#0061FF]/15'
                       : 'bg-white/60 border-white/60 shadow-[0_2px_10px_rgb(0,0,0,0.02)]'
                   }`}
                 >
@@ -236,7 +236,7 @@ export function UpgradePlan({ onBack, onSuccess, currentPlanId = 'free' }: Upgra
                       isCurrent
                         ? 'bg-slate-100 text-slate-400 cursor-default'
                         : plan.popular
-                        ? 'bg-[#0061FF] text-white shadow-lg shadow-blue-200 hover:-translate-y-0.5'
+                        ? 'bg-[#0061FF] text-white shadow-lg shadow-[#0061FF]/15 hover:-translate-y-0.5'
                         : 'border border-slate-300 text-slate-700 hover:bg-slate-50'
                     }`}
                   >
@@ -449,7 +449,7 @@ export function UpgradePlan({ onBack, onSuccess, currentPlanId = 'free' }: Upgra
               <button
                 onClick={handlePay}
                 disabled={processing}
-                className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#0061FF] text-white text-sm font-bold shadow-lg shadow-blue-200/60 hover:bg-[#0052d6] hover:-translate-y-0.5 transition-all disabled:opacity-70 disabled:hover:translate-y-0"
+                className="w-full flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#0061FF] text-white text-sm font-bold shadow-lg shadow-[#0061FF]/15 hover:bg-[#0052d6] hover:-translate-y-0.5 transition-all disabled:opacity-70 disabled:hover:translate-y-0"
               >
                 {processing ? (
                   <>
@@ -562,7 +562,7 @@ export function UpgradePlan({ onBack, onSuccess, currentPlanId = 'free' }: Upgra
             <div className="px-6 sm:px-8 py-6 flex flex-col sm:flex-row gap-3">
               <button
                 onClick={onBack}
-                className="flex-1 flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#0061FF] text-white text-sm font-bold shadow-lg shadow-blue-200/60 hover:bg-[#0052d6] hover:-translate-y-0.5 transition-all"
+                className="flex-1 flex items-center justify-center gap-2 py-3.5 rounded-xl bg-[#0061FF] text-white text-sm font-bold shadow-lg shadow-[#0061FF]/15 hover:bg-[#0052d6] hover:-translate-y-0.5 transition-all"
               >
                 Go to Subscription
                 <Icons.ArrowRight size={16} />

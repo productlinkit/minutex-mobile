@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
+import { format } from 'date-fns';
 import { Icons } from './Icons';
 import { meetings } from '../data/mockData';
 import { MeetingCard } from './MeetingCard';
@@ -7,169 +8,187 @@ interface MyMeetingsProps {
   onSelectMeeting: (meetingId: string) => void;
 }
 
+type Filter = 'all' | 'recorded' | 'shared';
+
+const FILTERS: { id: Filter; label: string }[] = [
+  { id: 'all', label: 'All' },
+  { id: 'recorded', label: 'Recorded' },
+  { id: 'shared', label: 'Shared with me' },
+];
+
+// The signed-in user in the mock data; their meetings count as "Recorded"
+const CURRENT_USER = 'Alex Morgan';
+const ITEMS_PER_PAGE = 10;
+
+const inputClass =
+  'w-full px-3 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-medium focus:outline-none focus:border-blue-300 focus:ring-4 focus:ring-blue-100/50';
+
 export function MyMeetings({ onSelectMeeting }: MyMeetingsProps) {
   const [searchQuery, setSearchQuery] = useState('');
-  const [filter, setFilter] = useState<'all' | 'recorded' | 'shared'>('all');
+  const [filter, setFilter] = useState<Filter>('all');
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 10;
+  const [isDatePanelOpen, setIsDatePanelOpen] = useState(false);
+  // yyyy-MM-dd strings from the date inputs, empty when unset
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const listTopRef = useRef<HTMLDivElement>(null);
 
-  const filteredMeetings = meetings.filter(meeting => {
-    const matchesSearch = meeting.title.toLowerCase().includes(searchQuery.toLowerCase());
-    return matchesSearch;
+  const hasDateFilter = Boolean(fromDate || toDate);
+
+  const filteredMeetings = meetings.filter((meeting) => {
+    if (!meeting.title.toLowerCase().includes(searchQuery.trim().toLowerCase())) return false;
+    if (filter === 'recorded' && meeting.owner !== CURRENT_USER) return false;
+    if (filter === 'shared' && meeting.owner === CURRENT_USER) return false;
+    const day = format(meeting.date, 'yyyy-MM-dd');
+    if (fromDate && day < fromDate) return false;
+    if (toDate && day > toDate) return false;
+    return true;
   });
 
-  const totalPages = Math.ceil(filteredMeetings.length / itemsPerPage);
-  const startIndex = (currentPage - 1) * itemsPerPage;
-  const endIndex = startIndex + itemsPerPage;
-  const currentMeetings = filteredMeetings.slice(startIndex, endIndex);
+  const totalPages = Math.max(1, Math.ceil(filteredMeetings.length / ITEMS_PER_PAGE));
+  const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+  const currentMeetings = filteredMeetings.slice(startIndex, startIndex + ITEMS_PER_PAGE);
 
-  const handlePageChange = (page: number) => {
+  // Any filter change starts again from page 1
+  const resetPage = () => setCurrentPage(1);
+
+  const goToPage = (page: number) => {
     setCurrentPage(page);
-    // Scroll to top of list if needed, or just let it stay
+    listTopRef.current?.scrollIntoView({ block: 'start' });
+  };
+
+  const clearDates = () => {
+    setFromDate('');
+    setToDate('');
+    resetPage();
   };
 
   return (
-    <div className="flex-1 overflow-y-auto bg-transparent p-4 sm:p-6 lg:p-8">
-      <div className="flex items-center justify-between mb-8">
-        <div>
-          <h2 className="text-2xl font-bold text-slate-800 mb-2">My Meetings</h2>
-          <p className="text-slate-500">Manage and organize your meeting transcripts.</p>
-        </div>
-        <div className="flex items-center gap-3">
-            <div className="flex items-center gap-2">
-                <div className="relative group">
-                    <Icons.Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-focus-within:text-[#0061FF] transition-colors" size={16} />
-                    <input 
-                        type="date" 
-                        className="pl-9 pr-3 py-2 bg-white border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 font-bold text-sm transition-all shadow-sm focus:outline-none focus:border-blue-300 focus:ring-4 focus:ring-blue-100/50 cursor-pointer"
-                    />
-                </div>
-                <span className="text-slate-300 font-bold">-</span>
-                <div className="relative group">
-                    <Icons.Calendar className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none group-focus-within:text-[#0061FF] transition-colors" size={16} />
-                    <input 
-                        type="date" 
-                        className="pl-9 pr-3 py-2 bg-white border border-slate-200 text-slate-600 rounded-xl hover:bg-slate-50 font-bold text-sm transition-all shadow-sm focus:outline-none focus:border-blue-300 focus:ring-4 focus:ring-blue-100/50 cursor-pointer"
-                    />
-                </div>
-            </div>
-        </div>
+    <div className="flex-1 overflow-y-auto px-4 pt-2 pb-6">
+      <div ref={listTopRef} className="mb-4 scroll-mt-4">
+        <h2 className="text-2xl font-bold text-slate-800">My Meetings</h2>
+        <p className="text-sm text-slate-500 mt-0.5">
+          {filteredMeetings.length} meeting{filteredMeetings.length === 1 ? '' : 's'}
+          {hasDateFilter && ' in the selected dates'}
+        </p>
       </div>
 
-      <div className="mb-8 flex items-center justify-between gap-4">
-        <div className="flex items-center gap-2 p-1 bg-white/60 backdrop-blur-sm border border-slate-200/60 rounded-xl w-fit">
-            <button 
-                onClick={() => { setFilter('all'); setCurrentPage(1); }}
-                className={`px-4 py-2 rounded-lg text-sm font-bold transition-all ${
-                    filter === 'all' 
-                    ? 'bg-white text-[#0061FF] shadow-sm' 
-                    : 'text-slate-500 hover:text-slate-700 hover:bg-white/50'
-                }`}
-            >
-                All Meetings
-            </button>
-            <button 
-                onClick={() => { setFilter('recorded'); setCurrentPage(1); }}
-                className={`px-4 py-2 rounded-lg text-sm font-bold transition-all ${
-                    filter === 'recorded' 
-                    ? 'bg-white text-[#0061FF] shadow-sm' 
-                    : 'text-slate-500 hover:text-slate-700 hover:bg-white/50'
-                }`}
-            >
-                Recorded
-            </button>
-            <button 
-                onClick={() => { setFilter('shared'); setCurrentPage(1); }}
-                className={`px-4 py-2 rounded-lg text-sm font-bold transition-all ${
-                    filter === 'shared' 
-                    ? 'bg-white text-[#0061FF] shadow-sm' 
-                    : 'text-slate-500 hover:text-slate-700 hover:bg-white/50'
-                }`}
-            >
-                Shared with me
-            </button>
+      {/* Search + date filter toggle */}
+      <div className="flex items-center gap-2 mb-3">
+        <div className="relative flex-1 min-w-0">
+          <Icons.Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" size={18} />
+          <input
+            type="search"
+            placeholder="Search meetings..."
+            value={searchQuery}
+            onChange={(e) => { setSearchQuery(e.target.value); resetPage(); }}
+            className="w-full pl-10 pr-4 py-3 bg-white border border-transparent shadow-[0_2px_10px_rgb(0,0,0,0.02)] rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-100/50 focus:border-blue-300 transition-all font-medium text-slate-800 text-sm"
+          />
         </div>
-
-        <div className="relative w-64">
-            <Icons.Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={18} />
-            <input 
-                type="text" 
-                placeholder="Search meetings..." 
-                value={searchQuery}
-                onChange={(e) => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-                className="w-full pl-10 pr-4 py-2.5 bg-white border border-slate-200 rounded-xl focus:outline-none focus:ring-4 focus:ring-blue-100/50 focus:border-blue-300 transition-all font-medium text-slate-800 text-sm"
-            />
-        </div>
+        <button
+          onClick={() => setIsDatePanelOpen((open) => !open)}
+          aria-label="Filter by date"
+          aria-expanded={isDatePanelOpen}
+          className={`relative shrink-0 w-12 h-12 flex items-center justify-center rounded-xl border transition-colors ${
+            isDatePanelOpen || hasDateFilter
+              ? 'bg-blue-50 border-blue-200 text-[#0061FF]'
+              : 'bg-white border-transparent shadow-[0_2px_10px_rgb(0,0,0,0.02)] text-slate-500 hover:text-slate-700'
+          }`}
+        >
+          <Icons.Calendar size={18} />
+          {hasDateFilter && (
+            <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[#0061FF]" />
+          )}
+        </button>
       </div>
 
-      <div className="space-y-4 mb-8">
+      {isDatePanelOpen && (
+        <div className="mb-3 rounded-2xl bg-white shadow-[0_2px_10px_rgb(0,0,0,0.02)] p-3 animate-in fade-in slide-in-from-top-1 duration-150">
+          <div className="grid grid-cols-2 gap-2">
+            <label className="block min-w-0">
+              <span className="block text-xs font-bold text-slate-500 mb-1">From</span>
+              <input
+                type="date"
+                value={fromDate}
+                max={toDate || undefined}
+                onChange={(e) => { setFromDate(e.target.value); resetPage(); }}
+                className={inputClass}
+              />
+            </label>
+            <label className="block min-w-0">
+              <span className="block text-xs font-bold text-slate-500 mb-1">To</span>
+              <input
+                type="date"
+                value={toDate}
+                min={fromDate || undefined}
+                onChange={(e) => { setToDate(e.target.value); resetPage(); }}
+                className={inputClass}
+              />
+            </label>
+          </div>
+          {hasDateFilter && (
+            <button onClick={clearDates} className="mt-2 text-xs font-bold text-[#0061FF]">
+              Clear dates
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Segmented filter */}
+      <div role="tablist" className="grid grid-cols-3 gap-1 p-1 mb-4 bg-white/60 backdrop-blur-sm border border-slate-200/60 rounded-xl">
+        {FILTERS.map(({ id, label }) => (
+          <button
+            key={id}
+            role="tab"
+            aria-selected={filter === id}
+            onClick={() => { setFilter(id); resetPage(); }}
+            className={`py-2 rounded-lg text-[13px] font-bold whitespace-nowrap transition-all ${
+              filter === id ? 'bg-white text-[#0061FF] shadow-sm' : 'text-slate-500 hover:text-slate-700'
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div className="space-y-3">
         {currentMeetings.length > 0 ? (
-            currentMeetings.map((meeting) => (
-                <MeetingCard
-                  key={meeting.id}
-                  meeting={meeting}
-                  onClick={() => onSelectMeeting(meeting.id)}
-                />
-              ))
+          currentMeetings.map((meeting) => (
+            <MeetingCard key={meeting.id} meeting={meeting} onClick={() => onSelectMeeting(meeting.id)} />
+          ))
         ) : (
-            <div className="flex flex-col items-center justify-center py-20 text-center">
-                <div className="w-20 h-20 bg-slate-50 rounded-full flex items-center justify-center mb-4 text-slate-300">
-                    <Icons.Search size={40} />
-                </div>
-                <h3 className="text-lg font-bold text-slate-700 mb-1">No meetings found</h3>
-                <p className="text-slate-500">Try adjusting your search or filters</p>
+          <div className="flex flex-col items-center justify-center py-16 text-center">
+            <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mb-4 text-slate-300">
+              <Icons.Search size={28} />
             </div>
+            <h3 className="text-base font-bold text-slate-700 mb-1">No meetings found</h3>
+            <p className="text-sm text-slate-500">Try another search or change the filters.</p>
+          </div>
         )}
       </div>
 
       {/* Pagination */}
-      {filteredMeetings.length > itemsPerPage && (
-        <div className="flex items-center justify-between pt-4 border-t border-slate-200/50">
-          <p className="text-sm text-slate-500 font-medium">
-            Showing <span className="text-slate-800 font-bold">{startIndex + 1}</span> to <span className="text-slate-800 font-bold">{Math.min(endIndex, filteredMeetings.length)}</span> of <span className="text-slate-800 font-bold">{filteredMeetings.length}</span> results
-          </p>
-          
-          <div className="flex items-center gap-2">
-            <button 
-              onClick={() => handlePageChange(Math.max(1, currentPage - 1))}
-              disabled={currentPage === 1}
-              className={`p-2 rounded-xl transition-all ${
-                currentPage === 1 
-                  ? 'text-slate-300 cursor-not-allowed' 
-                  : 'text-slate-600 hover:bg-white hover:shadow-sm hover:text-[#0061FF]'
-              }`}
-            >
-              <Icons.ChevronLeft size={20} />
-            </button>
-            
-            <div className="flex items-center gap-1">
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((page) => (
-                <button
-                  key={page}
-                  onClick={() => handlePageChange(page)}
-                  className={`w-9 h-9 rounded-xl text-sm font-bold transition-all ${
-                    currentPage === page
-                      ? 'bg-[#0061FF] text-white shadow-lg shadow-blue-200'
-                      : 'text-slate-600 hover:bg-white hover:text-[#0061FF]'
-                  }`}
-                >
-                  {page}
-                </button>
-              ))}
-            </div>
-
-            <button 
-              onClick={() => handlePageChange(Math.min(totalPages, currentPage + 1))}
-              disabled={currentPage === totalPages}
-              className={`p-2 rounded-xl transition-all ${
-                currentPage === totalPages 
-                  ? 'text-slate-300 cursor-not-allowed' 
-                  : 'text-slate-600 hover:bg-white hover:shadow-sm hover:text-[#0061FF]'
-              }`}
-            >
-              <Icons.ChevronRight size={20} />
-            </button>
-          </div>
+      {totalPages > 1 && (
+        <div className="flex items-center justify-between gap-3 mt-5">
+          <button
+            onClick={() => goToPage(currentPage - 1)}
+            disabled={currentPage === 1}
+            className="flex items-center gap-1 px-3 py-2.5 rounded-xl bg-white shadow-[0_2px_10px_rgb(0,0,0,0.02)] text-sm font-bold text-slate-600 disabled:opacity-40"
+          >
+            <Icons.ChevronLeft size={16} />
+            Prev
+          </button>
+          <span className="text-sm font-medium text-slate-500">
+            Page <span className="font-bold text-slate-800">{currentPage}</span> of {totalPages}
+          </span>
+          <button
+            onClick={() => goToPage(currentPage + 1)}
+            disabled={currentPage === totalPages}
+            className="flex items-center gap-1 px-3 py-2.5 rounded-xl bg-white shadow-[0_2px_10px_rgb(0,0,0,0.02)] text-sm font-bold text-slate-600 disabled:opacity-40"
+          >
+            Next
+            <Icons.ChevronRight size={16} />
+          </button>
         </div>
       )}
     </div>

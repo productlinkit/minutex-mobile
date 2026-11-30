@@ -158,7 +158,7 @@ export function Profile({ onDeleteAccount }: ProfileProps) {
               {!isEditing && tab === 'general' && (
                 <button
                   onClick={startEdit}
-                  className="shrink-0 flex items-center gap-2 px-5 py-2.5 bg-[#0061FF] text-white rounded-xl text-sm font-bold hover:bg-[#0052d6] transition-colors shadow-lg shadow-blue-200 sm:pb-2.5"
+                  className="shrink-0 flex items-center gap-2 px-5 py-2.5 bg-[#0061FF] text-white rounded-xl text-sm font-bold hover:bg-[#0052d6] transition-colors shadow-lg shadow-[#0061FF]/15 sm:pb-2.5"
                 >
                   <Icons.Edit size={15} />
                   Edit Profile
@@ -178,7 +178,7 @@ export function Profile({ onDeleteAccount }: ProfileProps) {
               key={t.id}
               onClick={() => setTab(t.id)}
               className={`flex-1 sm:flex-none flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all ${
-                tab === t.id ? 'bg-[#0061FF] text-white shadow-md shadow-blue-200' : 'text-slate-500 hover:text-slate-800'
+                tab === t.id ? 'bg-[#0061FF] text-white shadow-md shadow-[#0061FF]/15' : 'text-slate-500 hover:text-slate-800'
               }`}
             >
               <t.Icon size={16} />
@@ -257,7 +257,7 @@ export function Profile({ onDeleteAccount }: ProfileProps) {
                   </button>
                   <button
                     onClick={handleSave}
-                    className="px-5 py-2.5 bg-[#0061FF] text-white rounded-xl text-sm font-bold hover:bg-[#0052d6] transition-colors shadow-lg shadow-blue-200"
+                    className="px-5 py-2.5 bg-[#0061FF] text-white rounded-xl text-sm font-bold hover:bg-[#0052d6] transition-colors shadow-lg shadow-[#0061FF]/15"
                   >
                     Save Changes
                   </button>
@@ -362,7 +362,7 @@ export function Profile({ onDeleteAccount }: ProfileProps) {
 
                 <button
                   onClick={handleSavePassword}
-                  className="mt-1 px-6 py-2.5 bg-[#0061FF] text-white font-bold text-sm rounded-xl hover:bg-[#0052d6] shadow-lg shadow-blue-200 transition-all"
+                  className="mt-1 px-6 py-2.5 bg-[#0061FF] text-white font-bold text-sm rounded-xl hover:bg-[#0052d6] shadow-lg shadow-[#0061FF]/15 transition-all"
                 >
                   Update Password
                 </button>
@@ -427,7 +427,7 @@ export function Profile({ onDeleteAccount }: ProfileProps) {
                 </div>
                 <button
                   onClick={() => setIsDeleteOpen(true)}
-                  className="shrink-0 px-4 py-2 rounded-xl bg-red-500 text-white text-sm font-bold shadow-lg shadow-red-200/60 hover:bg-red-600 transition-colors"
+                  className="shrink-0 px-4 py-2 rounded-xl bg-red-500 text-white text-sm font-bold shadow-lg shadow-red-500/15 hover:bg-red-600 transition-colors"
                 >
                   Delete Account
                 </button>
@@ -497,7 +497,7 @@ export function Profile({ onDeleteAccount }: ProfileProps) {
               <button
                 onClick={handleDeleteAccount}
                 disabled={!canDelete}
-                className="flex-1 py-3 rounded-xl bg-red-500 text-white text-sm font-bold shadow-lg shadow-red-200/60 hover:bg-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none"
+                className="flex-1 py-3 rounded-xl bg-red-500 text-white text-sm font-bold shadow-lg shadow-red-500/15 hover:bg-red-600 transition-colors disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none"
               >
                 Delete account
               </button>

@@ -176,7 +176,7 @@ export function MyCalendar() {
       days.push(
         <div key={day} className={`border-r border-b border-slate-100 p-2 hover:bg-slate-50 transition-colors group relative flex flex-col ${isToday ? 'bg-blue-50/30' : 'bg-white'}`}>
           <div className="flex justify-between items-start mb-1">
-            <span className={`text-sm font-bold w-7 h-7 flex items-center justify-center rounded-full ${isToday ? 'bg-[#0061FF] text-white shadow-md shadow-blue-200' : 'text-slate-700'}`}>
+            <span className={`text-sm font-bold w-7 h-7 flex items-center justify-center rounded-full ${isToday ? 'bg-[#0061FF] text-white shadow-md shadow-[#0061FF]/15' : 'text-slate-700'}`}>
               {day}
             </span>
             <button 
@@ -414,7 +414,7 @@ export function MyCalendar() {
                 setSelectedDateForEvent(new Date());
                 setIsAddEventModalOpen(true);
             }}
-            className="flex items-center gap-2 bg-[#0061FF] hover:bg-blue-600 text-white px-4 py-2.5 rounded-xl font-bold transition-all shadow-lg shadow-blue-200"
+            className="flex items-center gap-2 bg-[#0061FF] hover:bg-blue-600 text-white px-4 py-2.5 rounded-xl font-bold transition-all shadow-lg shadow-[#0061FF]/15"
           >
             <Icons.Plus size={18} />
             Add Event

@@ -51,7 +51,7 @@ export function Notifications() {
         {NOTIFICATIONS.map((n) => (
           <div
             key={n.id}
-            className="flex items-start gap-4 bg-white/60 backdrop-blur-xl border border-white/60 rounded-2xl p-4 sm:p-5 shadow-[0_2px_10px_rgb(0,0,0,0.02)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:border-blue-100 transition-all"
+            className="flex items-start gap-4 bg-white border border-transparent rounded-2xl p-4 sm:p-5 shadow-[0_2px_10px_rgb(0,0,0,0.02)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:border-blue-100 transition-all"
           >
             <div className="w-10 h-10 rounded-full bg-emerald-50 flex items-center justify-center text-emerald-500 shrink-0">
               <Icons.CheckCircle2 size={20} />

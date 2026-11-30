@@ -276,7 +276,7 @@ export function LinkedApps() {
                 </button>
                 <button 
                   onClick={handleConfirmConnect}
-                  className="flex-1 py-3 bg-[#0061FF] text-white rounded-xl text-sm font-bold hover:bg-blue-600 shadow-lg shadow-blue-200 transition-all flex items-center justify-center gap-2"
+                  className="flex-1 py-3 bg-[#0061FF] text-white rounded-xl text-sm font-bold hover:bg-blue-600 shadow-lg shadow-[#0061FF]/15 transition-all flex items-center justify-center gap-2"
                 >
                   Authorize Access
                 </button>

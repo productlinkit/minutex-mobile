@@ -2,18 +2,17 @@ import React, { useState, useRef, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Icons } from './Icons';
 import { ImageWithFallback } from './figma/ImageWithFallback';
+import logo from '../../assets/logo.png';
 
 interface HeaderProps {
   onInsertLink: () => void;
   onRecordMeeting: () => void;
   onOpenProfile: () => void;
-  onOpenMobileMenu?: () => void;
-  onOpenNotifications?: () => void;
+  onAddDevice?: () => void;
   onLogout?: () => void;
-  notificationCount?: number;
 }
 
-export function Header({ onInsertLink, onRecordMeeting, onOpenProfile, onOpenMobileMenu, onOpenNotifications, onLogout, notificationCount = 0 }: HeaderProps) {
+export function Header({ onInsertLink, onRecordMeeting, onOpenProfile, onAddDevice, onLogout }: HeaderProps) {
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isLogoutOpen, setIsLogoutOpen] = useState(false);
   const avatarRef = useRef<HTMLButtonElement>(null);
@@ -74,38 +73,17 @@ export function Header({ onInsertLink, onRecordMeeting, onOpenProfile, onOpenMob
 
   return (
     <div className="h-20 lg:h-24 px-4 sm:px-6 lg:px-8 flex items-center justify-between gap-3 shrink-0 z-10 sticky top-0">
-      <button
-        onClick={onOpenMobileMenu}
-        className="lg:hidden p-2.5 rounded-xl bg-white/60 backdrop-blur-xl border border-white/40 text-slate-600 shrink-0"
-        aria-label="Open menu"
-      >
-        <Icons.Menu size={20} />
-      </button>
-
-      <div className="flex-1 max-w-xl min-w-0">
-        <div className="relative group">
-          <input
-            type="text"
-            placeholder="Search..."
-            className="w-full pl-10 sm:pl-12 pr-4 sm:pr-6 py-3 sm:py-4 bg-white/60 backdrop-blur-xl border border-white/40 shadow-[0_4px_20px_rgb(0,0,0,0.03)] rounded-2xl focus:outline-none focus:ring-4 focus:ring-blue-50/50 focus:border-blue-200 transition-all text-sm font-medium placeholder:text-slate-400"
-          />
-          <Icons.Search className="absolute left-3 sm:left-4 top-1/2 -translate-y-1/2 text-slate-400 group-focus-within:text-[#0061FF] transition-colors pointer-events-none" size={18} />
-        </div>
-      </div>
+      <img src={logo} alt="Minutex" className="h-7 w-auto shrink-0" />
 
       <div className="flex items-center gap-2 sm:gap-3 lg:gap-4 lg:ml-6">
-        {/* Notifications */}
+        {/* Add device */}
         <button
-          onClick={onOpenNotifications}
-          title="Notifications"
-          className="relative p-3 rounded-2xl bg-white/60 backdrop-blur-xl border border-white/40 text-slate-500 hover:text-[#0061FF] hover:bg-white hover:border-blue-200 hover:shadow-lg hover:shadow-blue-100 transition-all duration-300 shadow-sm"
+          data-tour="add-device"
+          onClick={onAddDevice}
+          className="flex items-center gap-1.5 h-11 pl-3 pr-4 rounded-2xl bg-white border border-transparent text-sm font-bold text-slate-700 shadow-[0_2px_10px_rgb(0,0,0,0.02)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] hover:border-blue-100 hover:text-[#0061FF] transition-all duration-300"
         >
-          <Icons.Bell size={18} />
-          {notificationCount > 0 && (
-            <span className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 flex items-center justify-center bg-red-500 text-white text-[10px] font-bold rounded-full border-2 border-white">
-              {notificationCount > 9 ? '9+' : notificationCount}
-            </span>
-          )}
+          <Icons.Plus size={18} className="text-[#0061FF]" />
+          Add Device
         </button>
 
         <div className="hidden lg:block h-10 w-px bg-slate-200 mx-2"></div>
@@ -113,11 +91,12 @@ export function Header({ onInsertLink, onRecordMeeting, onOpenProfile, onOpenMob
         {/* Profile Dropdown */}
         <div className="relative">
             <button
+                data-tour="profile"
                 ref={avatarRef}
                 onClick={toggleProfile}
                 aria-haspopup="menu"
                 aria-expanded={isProfileOpen}
-                className="w-12 h-12 rounded-2xl bg-gradient-to-br from-white to-blue-50 p-1 shadow-lg shadow-blue-100/50 cursor-pointer hover:scale-105 transition-transform"
+                className="w-11 h-11 rounded-2xl bg-white p-1 shadow-[0_2px_10px_rgb(0,0,0,0.02)] hover:shadow-[0_8px_30px_rgb(0,0,0,0.06)] cursor-pointer transition-shadow"
             >
                <div className="w-full h-full rounded-xl overflow-hidden border border-white/50">
                  <ImageWithFallback 
@@ -188,7 +167,7 @@ export function Header({ onInsertLink, onRecordMeeting, onOpenProfile, onOpenMob
               </button>
               <button
                 onClick={confirmLogout}
-                className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-red-500 text-white text-sm font-bold shadow-lg shadow-red-200/60 hover:bg-red-600 transition-all"
+                className="flex-1 flex items-center justify-center gap-2 py-3 rounded-xl bg-red-500 text-white text-sm font-bold shadow-lg shadow-red-500/15 hover:bg-red-600 transition-all"
               >
                 <Icons.LogOut size={15} />
                 Log Out

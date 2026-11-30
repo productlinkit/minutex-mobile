@@ -171,7 +171,7 @@ export function Reports() {
             )}
           </div>
 
-          <button className="flex items-center gap-2 px-4 py-2.5 bg-[#0061FF] text-white rounded-xl text-sm font-bold hover:bg-blue-600 transition-all shadow-lg shadow-blue-200 hover:-translate-y-0.5">
+          <button className="flex items-center gap-2 px-4 py-2.5 bg-[#0061FF] text-white rounded-xl text-sm font-bold hover:bg-blue-600 transition-all shadow-lg shadow-[#0061FF]/15 hover:-translate-y-0.5">
             <Icons.Download size={16} />
             <span className="hidden md:inline">Export</span>
           </button>
