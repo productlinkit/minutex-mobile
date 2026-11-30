@@ -2,7 +2,19 @@ import { addDays, subDays, subHours } from 'date-fns';
 
 export type MeetingStatus = 'completed' | 'processing' | 'failed';
 
+// Fixed-seed random numbers so every page load shows the same meetings
+function seededRandom(seed: number) {
+  let t = seed;
+  return () => {
+    t = (t + 0x6d2b79f5) | 0;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r = (r + Math.imul(r ^ (r >>> 7), 61 | r)) ^ r;
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
 const generateMockMeetings = () => {
+  const random = seededRandom(20261130);
   const baseMeetings = [
     { projectTitle: 'Weekly Meeting', meetingTitle: 'Product Design Weekly Sync', participants: ['Sarah', 'Mike', 'Jessica'], duration: '45 min', owner: 'Sarah Chen', summary: 'The team reviewed the latest design iterations for the mobile app and agreed to prioritize the onboarding flow. Jessica will prepare updated mockups while Mike aligns the components with the design system.' },
     { projectTitle: 'Minutex Product', meetingTitle: 'Q4 Marketing Strategy', participants: ['David', 'Sarah', 'Alex', 'Tom'], duration: '1h 15m', owner: 'David Park', summary: 'David walked through the Q4 campaign roadmap focusing on paid social and email nurture. The group decided to reallocate budget toward retargeting and set a mid-quarter checkpoint to review conversion metrics.' },
@@ -24,10 +36,10 @@ const generateMockMeetings = () => {
   const today = new Date();
 
   for (let i = 0; i < 45; i++) {
-    const randomBase = baseMeetings[Math.floor(Math.random() * baseMeetings.length)];
+    const randomBase = baseMeetings[Math.floor(random() * baseMeetings.length)];
     const randomDate = subDays(today, Math.floor(i / 2)); // Spread over days
     // Add random hours offset
-    const finalDate = subHours(randomDate, Math.floor(Math.random() * 8));
+    const finalDate = subHours(randomDate, Math.floor(random() * 8));
 
     // Mostly completed, occasionally processing/failed
     let status: MeetingStatus = 'completed';

@@ -44,6 +44,13 @@ interface DeviceModel {
   mockBattery: number;
 }
 
+// Short pairing guide under the device list (the search screen has the videos)
+const PAIRING_STEPS = [
+  'Turn on the device by holding the power button',
+  'Keep it close to your phone with Bluetooth on',
+  'Pick your device above, then tap Connect',
+];
+
 const DEVICE_CATALOG: DeviceModel[] = [
   {
     id: 'minutex-note',
@@ -268,7 +275,7 @@ export function AddDeviceFlow({
               {pairedDevice ? 'Add a new device' : 'Choose your device'}
             </h1>
             <p className="mt-1 mb-5 text-sm text-slate-600">
-              Turn your device on and keep it close to your phone.
+              Pick the device you want to pair.
             </p>
 
             <section aria-label="Available devices">
@@ -292,6 +299,23 @@ export function AddDeviceFlow({
                   </li>
                 ))}
               </ul>
+            </section>
+
+            {/* Compact pairing guide */}
+            <section aria-labelledby="pairing-title" className="mt-6">
+              <h2 id="pairing-title" className="px-1 mb-2 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                How to pair
+              </h2>
+              <ol className="rounded-2xl bg-white shadow-sm px-4 py-1 divide-y divide-slate-100">
+                {PAIRING_STEPS.map((text, i) => (
+                  <li key={text} className="flex items-center gap-3 py-3">
+                    <span className="w-6 h-6 shrink-0 rounded-full bg-blue-50 text-[#0061FF] text-xs font-bold flex items-center justify-center">
+                      {i + 1}
+                    </span>
+                    <span className="text-sm text-slate-700">{text}</span>
+                  </li>
+                ))}
+              </ol>
             </section>
           </div>
 

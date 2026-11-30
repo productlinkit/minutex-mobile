@@ -216,7 +216,34 @@ html {
   --color-slate-500: #4f5e75;
 }
 
-/* WCAG 2.4.11: keep focused content clear of the bottom nav and + button */
+
+/*
+ * WCAG 1.4.3 for status colours: red-500 text and white-on-red-500 buttons
+ * were 3.8:1, amber-600 / orange-600 text about 3.2:1. Shift each shade one
+ * step darker (keeping hover states darker still) so they pass 4.5:1.
+ */
+@theme {
+  --color-red-500: #e7000b;
+  --color-red-600: #c10007;
+  --color-red-700: #9f0712;
+  --color-amber-600: #bb4d00;
+  --color-amber-700: #973c00;
+  --color-orange-600: #ca3500;
+  --color-orange-700: #9f2d00;
+}
+
+/*
+ * WCAG 1.4.11: text fields need a boundary of at least 3:1. Applies to
+ * fields that rely on a light border; focus and error states keep their
+ * own colours.
+ */
+input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not(:focus):not([aria-invalid='true']).border,
+textarea:not(:focus):not([aria-invalid='true']).border,
+select:not(:focus).border {
+  border-color: #7f8a9d;
+}
+
+/* WCAG 2.4.11: keep focused content clear of the bottom nav and record button */
 html, main, main > * {
-  scroll-padding-bottom: 6rem;
+  scroll-padding-bottom: 8rem;
 }

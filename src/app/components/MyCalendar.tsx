@@ -206,7 +206,7 @@ export function MyCalendar() {
       type="button"
       onClick={() => openAddEvent(date)}
       aria-label={`${label} on ${formatLongDay(date)}`}
-      className={`inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-[#0061FF]/10 text-[#0061FF] text-sm font-bold hover:bg-[#0061FF]/15 active:bg-[#0061FF]/20 transition-colors ${FOCUS_RING}`}
+      className={`inline-flex items-center justify-center gap-1.5 h-11 px-4 rounded-xl bg-[#0061FF]/10 text-[#0052d6] text-sm font-bold hover:bg-[#0061FF]/15 active:bg-[#0061FF]/20 transition-colors ${FOCUS_RING}`}
     >
       <Icons.Plus size={16} aria-hidden="true" />
       {label}
@@ -262,7 +262,7 @@ export function MyCalendar() {
                       isSelected
                         ? 'bg-[#0061FF] text-white font-bold shadow-md shadow-[#0061FF]/20'
                         : isToday
-                          ? 'bg-[#0061FF]/10 text-[#0061FF] font-bold'
+                          ? 'bg-[#0061FF]/10 text-[#0052d6] font-bold'
                           : 'text-slate-700 font-semibold hover:bg-slate-100 active:bg-slate-200'
                     }`}
                   >
@@ -319,7 +319,7 @@ export function MyCalendar() {
     if (upcoming.length === 0) {
       return (
         <div className="bg-white rounded-2xl shadow-[0_2px_10px_rgb(0,0,0,0.02)] p-6 text-center">
-          <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-[#0061FF]/10 text-[#0061FF] flex items-center justify-center">
+          <div className="w-12 h-12 mx-auto mb-3 rounded-2xl bg-[#0061FF]/10 text-[#0052d6] flex items-center justify-center">
             <Icons.Calendar size={22} aria-hidden="true" />
           </div>
           <p className="text-sm font-bold text-slate-900">No upcoming events</p>
@@ -474,7 +474,7 @@ export function MyCalendar() {
                   <button
                     type="button"
                     onClick={goToToday}
-                    className={`h-8 px-3 rounded-lg text-xs font-bold text-[#0061FF] bg-[#0061FF]/10 hover:bg-[#0061FF]/15 transition-colors ${FOCUS_RING}`}
+                    className={`h-8 px-3 rounded-lg text-xs font-bold text-[#0052d6] bg-[#0061FF]/10 hover:bg-[#0061FF]/15 transition-colors ${FOCUS_RING}`}
                   >
                     Today
                   </button>

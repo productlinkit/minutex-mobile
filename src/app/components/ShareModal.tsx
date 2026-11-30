@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Icons } from './Icons';
 import { toast } from 'sonner';
 import { ImageWithFallback } from './figma/ImageWithFallback';
@@ -6,9 +6,37 @@ import { ImageWithFallback } from './figma/ImageWithFallback';
 interface ShareModalProps {
   isOpen: boolean;
   onClose: () => void;
+  /** Link to the meeting notes, copied by "Copy Link" */
+  link?: string;
+  title?: string;
 }
 
-export function ShareModal({ isOpen, onClose }: ShareModalProps) {
+export function ShareModal({ isOpen, onClose, link, title }: ShareModalProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
+  // Esc closes; focus starts on the first field
+  useEffect(() => {
+    if (!isOpen) return;
+    dialogRef.current?.querySelector<HTMLInputElement>('input')?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCloseRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [isOpen]);
+
+  const copyLink = async () => {
+    const url = link ?? window.location.href;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success('Link copied', { description: url });
+    } catch {
+      toast.error("Couldn't copy the link", { description: url });
+    }
+  };
+
   // To (Attendees)
   const [toEmail, setToEmail] = useState('');
   const [selectedToUsers, setSelectedToUsers] = useState<any[]>([]);
@@ -245,18 +273,24 @@ export function ShareModal({ isOpen, onClose }: ShareModalProps) {
     placeholder: string
   ) => (
     <div className="mb-4">
-      <label className="block text-sm font-bold text-slate-700 mb-2">{label}</label>
+      <label htmlFor={`share-${type}`} className="block text-sm font-bold text-slate-700 mb-2">{label}</label>
       <div className="relative group">
         <div className="flex flex-wrap items-center gap-1.5 w-full pl-3 pr-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl focus-within:ring-4 focus-within:ring-blue-100/50 focus-within:border-blue-300 transition-all min-h-[50px]">
           {selectedUsers.map(user => (
             <span key={user.id} className="flex items-center gap-1 bg-blue-100 text-[#0061FF] px-2 py-1 rounded-lg text-xs font-bold">
               {user.name}
-              <button type="button" onClick={() => handleRemoveUser(user.id, type)} className="hover:text-blue-800">
-                <Icons.X size={12} />
+              <button
+                type="button"
+                onClick={() => handleRemoveUser(user.id, type)}
+                aria-label={`Remove ${user.name}`}
+                className="-my-1 -mr-1 w-7 h-7 flex items-center justify-center rounded-md hover:text-blue-800 hover:bg-blue-200/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0061FF]"
+              >
+                <Icons.X size={12} aria-hidden="true" />
               </button>
             </span>
           ))}
           <input
+            id={`share-${type}`}
             type="text"
             value={value}
             onChange={(e) => {
@@ -269,7 +303,7 @@ export function ShareModal({ isOpen, onClose }: ShareModalProps) {
             onKeyDown={(e) => handleKeyDown(e, type)}
             onFocus={() => setShowSuggestions(true)}
             placeholder={selectedUsers.length > 0 ? "" : placeholder}
-            className="flex-1 bg-transparent border-none outline-none focus:outline-none focus:ring-0 p-0 text-sm font-medium text-slate-800 placeholder:text-slate-400 min-w-[120px]"
+            className="flex-1 bg-transparent border-none outline-none focus:outline-none focus:ring-0 p-0 text-base sm:text-sm font-medium text-slate-800 placeholder:text-slate-500 min-w-[120px]"
             autoComplete="off"
           />
         </div>
@@ -302,20 +336,33 @@ export function ShareModal({ isOpen, onClose }: ShareModalProps) {
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/20 backdrop-blur-sm">
-      <div className="bg-white/90 backdrop-blur-xl rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] w-full max-w-lg max-h-[90vh] overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-white/20 flex flex-col">
+    <div
+      className="fixed inset-0 z-[1400] flex items-center justify-center p-4 bg-slate-900/20 backdrop-blur-sm"
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+    >
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="share-modal-title"
+        className="bg-white/90 backdrop-blur-xl rounded-3xl shadow-[0_8px_30px_rgb(0,0,0,0.12)] w-full max-w-lg max-h-[90vh] overflow-hidden animate-in fade-in zoom-in-95 duration-200 border border-white/20 flex flex-col">
         <div className="p-6 border-b border-blue-50/50 flex items-center justify-between shrink-0">
           <div className="flex items-center gap-3">
-            <div className="p-2.5 bg-gradient-to-br from-blue-100 to-white rounded-xl text-[#0061FF] shadow-sm">
+            <div className="p-2.5 bg-gradient-to-br from-blue-100 to-white rounded-xl text-[#0061FF] shadow-sm" aria-hidden="true">
               <Icons.Share2 size={20} />
             </div>
-            <h3 className="text-xl font-bold text-slate-800">Share Transcript</h3>
+            <h3 id="share-modal-title" className="text-xl font-bold text-slate-800">
+              Share Transcript
+              {title && <span className="sr-only">: {title}</span>}
+            </h3>
           </div>
-          <button 
+          <button
+            type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 hover:bg-blue-50 p-2 rounded-full transition-colors"
+            aria-label="Close"
+            className="w-11 h-11 flex items-center justify-center text-slate-600 hover:text-slate-800 hover:bg-blue-50 rounded-full transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0061FF]"
           >
-            <Icons.X size={22} />
+            <Icons.X size={22} aria-hidden="true" />
           </button>
         </div>
 
@@ -370,7 +417,7 @@ export function ShareModal({ isOpen, onClose }: ShareModalProps) {
               className={`w-full px-6 py-3 rounded-xl font-bold transition-all duration-300 ${
                 !isLoading && (selectedToUsers.length > 0 || toEmail)
                   ? 'bg-[#0061FF] text-white hover:bg-blue-600 hover:shadow-lg hover:shadow-[#0061FF]/15' 
-                  : 'bg-slate-100 text-slate-400 cursor-not-allowed'
+                  : 'bg-slate-100 text-slate-500 cursor-not-allowed'
               }`}
             >
               {isLoading ? 'Sharing...' : 'Share'}
@@ -398,7 +445,7 @@ export function ShareModal({ isOpen, onClose }: ShareModalProps) {
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                   <span className="text-xs font-medium text-slate-400 px-2 py-1">Owner</span>
+                   <span className="text-xs font-medium text-slate-500 px-2 py-1">Owner</span>
                 </div>
               </div>
 
@@ -422,14 +469,15 @@ export function ShareModal({ isOpen, onClose }: ShareModalProps) {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <select 
+                    <select
+                      aria-label={`Access for ${user.name}`}
                       defaultValue={user.role}
                       onChange={(e) => {
                         if (e.target.value === 'Remove') {
                           handleRemoveSharedUser(user.id);
                         }
                       }}
-                      className="text-xs font-medium text-slate-500 bg-transparent hover:text-slate-800 cursor-pointer focus:outline-none"
+                      className="min-h-[44px] text-xs font-medium text-slate-600 bg-transparent hover:text-slate-800 cursor-pointer rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-[#0061FF]"
                     >
                       <option value="Viewer">Viewer</option>
                       <option value="Editor">Editor</option>
@@ -489,11 +537,15 @@ export function ShareModal({ isOpen, onClose }: ShareModalProps) {
         </div>
         
         <div className="px-6 py-4 bg-slate-50/50 border-t border-blue-50/50 flex items-center justify-between shrink-0">
-            <button className="flex items-center gap-2 text-sm font-bold text-slate-500 hover:text-[#0061FF] transition-colors">
-                <Icons.Link size={16} />
+            <button
+                type="button"
+                onClick={copyLink}
+                className="min-h-[44px] flex items-center gap-2 px-2 -ml-2 rounded-lg text-sm font-bold text-[#0061FF] hover:bg-blue-50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0061FF]"
+            >
+                <Icons.Link size={16} aria-hidden="true" />
                 Copy Link
             </button>
-            <span className="text-xs text-slate-400">
+            <span className="text-xs text-slate-500">
                 Anyone with the link can view
             </span>
         </div>

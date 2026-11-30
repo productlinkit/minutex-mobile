@@ -139,7 +139,7 @@ export function NewMeetingSheet({ isOpen, onClose, onInPerson, onOnline, onUploa
   };
 
   return (
-    <div className="fixed inset-0 z-[1400] flex items-end" role="dialog" aria-modal="true" aria-label="New meeting">
+    <div className="fixed inset-0 z-[1400] flex items-end" role="dialog" aria-modal="true" aria-labelledby="new-meeting-title">
       <button
         aria-label="Close"
         onClick={onClose}
@@ -152,7 +152,7 @@ export function NewMeetingSheet({ isOpen, onClose, onInPerson, onOnline, onUploa
         {step === 'choose' ? (
           <>
             <div className="mb-4 flex items-center justify-between px-1">
-              <h2 className="text-lg font-bold text-slate-800">New meeting</h2>
+              <h2 id="new-meeting-title" className="text-lg font-bold text-slate-800">Record your meeting</h2>
               <button
                 onClick={onClose}
                 aria-label="Close"
@@ -232,7 +232,7 @@ export function NewMeetingSheet({ isOpen, onClose, onInPerson, onOnline, onUploa
               >
                 <Icons.ArrowLeft size={18} />
               </button>
-              <h2 className="text-lg font-bold text-slate-800">Join an online meeting</h2>
+              <h2 id="new-meeting-title" className="text-lg font-bold text-slate-800">Join an online meeting</h2>
             </div>
 
             <label htmlFor="meeting-url" className="block px-1 mb-1.5 text-xs font-bold text-slate-500 uppercase tracking-wider">

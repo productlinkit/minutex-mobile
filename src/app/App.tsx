@@ -435,7 +435,7 @@ export default function App() {
     }
 
     if (activeTab === 'meetings') {
-      return <MyMeetings key={meetingsQuery} onSelectMeeting={handleSelectMeeting} initialQuery={meetingsQuery} />;
+      return <MyMeetings key={meetingsQuery} onSelectMeeting={handleSelectMeeting} initialQuery={meetingsQuery} onRecordFirstMeeting={() => setIsNewMeetingOpen(true)} />;
     }
 
     if (activeTab === 'calendar') {
@@ -540,6 +540,7 @@ export default function App() {
           navigateTo('meetings');
         }}
         lastOpenedMeetingId={lastOpenedMeetingId}
+        onRecordFirstMeeting={() => setIsNewMeetingOpen(true)}
       />
     );
   };

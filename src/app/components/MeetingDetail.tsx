@@ -11,6 +11,9 @@ import { PersonTodosModal } from './PersonTodosModal';
 import { toast } from 'sonner';
 import { MindMapTree, type MindMapNode } from './MindMapTree';
 import { RenameSpeakerSheet } from './RenameSpeakerSheet';
+import { useMeetingStatus, reprocessMeeting, FAILURE_REASON } from '../data/meetingStatus';
+import { FailedNotesPanel, GeneratingNotesPanel, NoTranscriptState } from './MeetingStatusPanels';
+import { ExportNotesSheet } from './ExportNotesSheet';
 
 // Meeting categories seen so far; typed categories are added for the session
 const knownCategories: string[] = Array.from(
@@ -106,6 +109,54 @@ const REGENERATED_SUMMARIES = [
   'User feedback and sales both point to mobile: about 65% of enterprise users asked for it, and TechCorp may not renew without it. The team made mobile app integration P0 for Q4 2026 and moved the predictive reporting model to Q1 2027.',
   'The meeting re-prioritised the Q4 2026 roadmap around the mobile app so it is ready for the TechCorp renewal in January 2027. Advanced reporting waits until Q1 2027; basic chart updates stay in scope.',
 ];
+
+/** The card excerpt of a meeting from the list, so the card and its notes agree */
+const listSummaryFor = (meetingId: string | null): string | undefined =>
+  meetingId && meetingId !== 'recorded' && meetingId !== 'live'
+    ? meetings.find((m) => m.id === meetingId)?.summary
+    : undefined;
+
+const initialSummaryFor = (meetingId: string | null) =>
+  listSummaryFor(meetingId) ?? buildDefaultSummary(speakersFor(meetingId));
+
+const splitSentences = (text: string) =>
+  text
+    .split(/(?<=[.!?])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+const asSentence = (text: string) => {
+  const t = text.trim().replace(/[,;]$/, '');
+  return t.charAt(0).toUpperCase() + t.slice(1) + (/[.!?]$/.test(t) ? '' : '.');
+};
+
+/** Key points from a summary: one per sentence, long ones split at ", and" / ";" / ", so" */
+function keyPointsFrom(summary: string): string[] {
+  return splitSentences(summary).flatMap((sentence) =>
+    sentence
+      .split(/,\s+(?:and|so|but|while)\s+|;\s+|\s+while\s+/)
+      .map((part) => part.trim())
+      .filter((part) => part.split(/\s+/).length >= 3)
+      .map(asSentence)
+  );
+}
+
+/** Short mind-map label: the first few words of a point */
+const shortLabel = (text: string, words = 6) => {
+  const w = text.replace(/\.$/, '').split(/\s+/);
+  return w.length > words ? `${w.slice(0, words).join(' ')}…` : w.join(' ');
+};
+
+/** Simulated "Regenerate" for a meeting's own summary: reworded variants of the same facts */
+function regeneratedFrom(summary: string, n: number): string {
+  const sentences = splitSentences(summary);
+  if (n % 2 === 0 && sentences.length > 1) return [...sentences.slice(1), sentences[0]].join(' ');
+  const first = summary.charAt(0).toLowerCase() + summary.slice(1);
+  return `In this meeting, ${first}`;
+}
+
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
 interface SummaryVersion {
   id: number;
@@ -206,7 +257,7 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
   const [activeTranscriptTab, setActiveTranscriptTab] = useState<'transcript' | 'summary' | 'mom' | 'translation'>('summary');
   // Current AI summary plus earlier versions, kept together so undo/restore stay atomic
   const [summaryState, setSummaryState] = useState<{ text: string; history: SummaryVersion[] }>({
-    text: buildDefaultSummary(speakersFor(meetingId)),
+    text: initialSummaryFor(meetingId),
     history: [],
   });
   const aiSummary = summaryState.text;
@@ -226,7 +277,7 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
     setSpeakerNames(speakersFor(meetingId));
     setRenamingSpeaker(null);
     setPersonTasks(buildPersonTasks(taskBaseDate, speakersFor(meetingId)));
-    setSummaryState({ text: buildDefaultSummary(speakersFor(meetingId)), history: [] });
+    setSummaryState({ text: initialSummaryFor(meetingId), history: [] });
     setIsRegenerating(false);
     setShowHistory(false);
     window.clearTimeout(regenTimerRef.current);
@@ -328,7 +379,10 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
     setIsRegenerating(true);
     window.clearTimeout(regenTimerRef.current);
     regenTimerRef.current = window.setTimeout(() => {
-      const next = REGENERATED_SUMMARIES[regenCountRef.current % REGENERATED_SUMMARIES.length];
+      const listSummary = listSummaryFor(meetingId);
+      const next = listSummary
+        ? regeneratedFrom(listSummary, regenCountRef.current)
+        : REGENERATED_SUMMARIES[regenCountRef.current % REGENERATED_SUMMARIES.length];
       regenCountRef.current += 1;
       replaceSummary(next, 'regenerate');
       setIsRegenerating(false);
@@ -349,9 +403,10 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
   const [uploadedFiles, setUploadedFiles] = useState<File[]>([]);
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (files) {
-      setUploadedFiles(prev => [...prev, ...Array.from(files)]);
+    // Copy now: the FileList empties when the input is reset
+    const files = Array.from(e.target.files ?? []);
+    if (files.length) {
+      setUploadedFiles(prev => [...prev, ...files]);
     }
   };
 
@@ -452,7 +507,12 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
     : (meetings.find(m => m.id === meetingId) || meetings[0]);
 
   const isRecordedMeeting = meetingId === 'recorded';
-  const meetingStatus: string = (meeting as any).status ?? 'completed';
+  // List meetings follow the shared status store; live and just-recorded meetings are always ready
+  const listMeetingId = !isLive && !isRecordedMeeting ? meeting.id : null;
+  const storeStatus = useMeetingStatus(listMeetingId);
+  const meetingStatus: MeetingStatus = listMeetingId ? storeStatus : 'completed';
+  const notesReady = meetingStatus === 'completed';
+  const listSummary = listSummaryFor(listMeetingId);
   const audioSeconds = Math.max(
     isRecordedMeeting ? recording?.seconds ?? 0 : parseDuration(String(meeting.duration)),
     1
@@ -609,21 +669,30 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
 
   const currentTranscript = activeTranscriptTab === 'translation' ? transcriptDataID : transcriptData;
 
-  // Summary: plain-language takeaways
-  const keyPoints = [
+  // Summary: plain-language takeaways (a list meeting's come from its own summary)
+  const demoKeyPoints = [
     'About 65% of enterprise users asked for a mobile app in the latest feedback survey.',
     'Mobile app integration is now the top (P0) priority for Q4 2026.',
     'Advanced reporting, including the predictive model, moves to Q1 2027.',
     'Basic chart updates continue as planned.',
   ];
+  const keyPoints = listSummary ? keyPointsFrom(listSummary) : demoKeyPoints;
+  // Points that record an outcome become the meeting's decisions
+  const listDecisions = keyPoints.filter((p) =>
+    /\b(agree|agreed|decid|will|set|plan|commit|move|prioriti|propos|scope|target|align)/i.test(p)
+  );
 
   // Minutes: the formal record
-  const agenda = [
-    'Review of the user feedback survey',
-    'Q4 2026 roadmap priorities',
-    'Impact on the analytics dashboard revamp',
-  ];
-  const discussion = [
+  const agenda = listSummary
+    ? [meetingTitle || 'Meeting overview', 'Decisions and outcomes', 'Next steps and owners']
+    : [
+        'Review of the user feedback survey',
+        'Q4 2026 roadmap priorities',
+        'Impact on the analytics dashboard revamp',
+      ];
+  const discussion = listSummary
+    ? [{ topic: agenda[0], time: at(2), notes: keyPoints.join(' ') }]
+    : [
     {
       topic: agenda[0],
       time: at(3),
@@ -640,11 +709,15 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
       notes: `${speakerNames.me} proposed keeping basic chart updates and deferring the predictive model. ${speakerNames.mike} agreed the trade-off is acceptable.`,
     },
   ];
-  const decisions = [
-    'Mobile app integration is P0 for Q4 2026.',
-    'Advanced reporting (predictive model) is deferred to Q1 2027.',
-    'Basic chart updates remain in the current analytics scope.',
-  ];
+  const decisions = listSummary
+    ? listDecisions.length
+      ? listDecisions
+      : keyPoints.slice(-1)
+    : [
+        'Mobile app integration is P0 for Q4 2026.',
+        'Advanced reporting (predictive model) is deferred to Q1 2027.',
+        'Basic chart updates remain in the current analytics scope.',
+      ];
   const nextSteps = personTasks.flatMap((p) =>
     p.todos.filter((t) => !t.done).map((t) => ({ id: t.id, owner: p.personName, text: t.text, due: t.dueDate }))
   );
@@ -658,14 +731,16 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
       {
         id: 'exec',
         label: 'Executive Summary',
-        children: [
-          { id: 'exec-1', label: 'Mobile app integration is P0' },
-          { id: 'exec-2', label: 'Protect the TechCorp renewal' },
-          { id: 'exec-3', label: 'Advanced reporting moves to Q1 2027' },
-          { id: 'exec-4', label: 'Basic charts stay in scope' },
-        ],
+        children: listSummary
+          ? keyPoints.map((p, i) => ({ id: `exec-${i}`, label: shortLabel(p) }))
+          : [
+              { id: 'exec-1', label: 'Mobile app integration is P0' },
+              { id: 'exec-2', label: 'Protect the TechCorp renewal' },
+              { id: 'exec-3', label: 'Advanced reporting moves to Q1 2027' },
+              { id: 'exec-4', label: 'Basic charts stay in scope' },
+            ],
       },
-      {
+      ...(listSummary ? [] : [{
         id: 'topics',
         label: 'Key Topics',
         children: [
@@ -705,11 +780,14 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
             ],
           },
         ],
-      },
+      }]),
       {
         id: 'decisions',
         label: 'Decisions Made',
-        children: decisions.map((d, i) => ({ id: `decision-${i}`, label: d.replace(/\.$/, '') })),
+        children: decisions.map((d, i) => ({
+          id: `decision-${i}`,
+          label: listSummary ? shortLabel(d, 7) : d.replace(/\.$/, ''),
+        })),
       },
       ...(personTasks.length
         ? [
@@ -731,6 +809,192 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
           ]
         : []),
     ],
+  };
+
+  // ---- Processing / failed states ----------------------------------------
+  const [focusGenerating, setFocusGenerating] = useState(false);
+  const newRecordingInputRef = useRef<HTMLInputElement>(null);
+
+  // Tell the user when notes they were waiting for are ready
+  const prevStatusRef = useRef<{ id: string | null; status: MeetingStatus }>({ id: listMeetingId, status: meetingStatus });
+  useEffect(() => {
+    const prev = prevStatusRef.current;
+    if (prev.id === listMeetingId && prev.status === 'processing' && meetingStatus === 'completed') {
+      toast.success('Notes are ready', { description: `Summary, minutes and action items for ${meetingTitle || 'this meeting'}.` });
+    }
+    if (prev.id !== listMeetingId || meetingStatus !== 'processing') setFocusGenerating(false);
+    prevStatusRef.current = { id: listMeetingId, status: meetingStatus };
+  }, [listMeetingId, meetingStatus]);
+
+  const handleReprocess = () => {
+    if (!listMeetingId) return;
+    setFocusGenerating(true);
+    reprocessMeeting(listMeetingId);
+    toast('Re-processing started', { description: "We'll let you know when your notes are ready." });
+  };
+
+  const handleNewRecording = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !listMeetingId) return;
+    setFocusGenerating(true);
+    reprocessMeeting(listMeetingId);
+    toast.success(`Uploaded ${file.name}`, { description: 'Generating notes from the new recording.' });
+  };
+
+  const contactSupport = () =>
+    toast('Support request sent', {
+      description: 'Our team will email you within one business day. Your recording stays saved.',
+    });
+
+  const renderFailedPanel = (missing: string) => (
+    <FailedNotesPanel
+      reason={FAILURE_REASON}
+      missing={missing}
+      onReprocess={handleReprocess}
+      onUploadNew={() => newRecordingInputRef.current?.click()}
+      onContactSupport={contactSupport}
+      compact
+    />
+  );
+
+  /** Notes and action items are replaced by these until the meeting is processed */
+  const renderNotReady = (missing: string) =>
+    meetingStatus === 'failed' ? (
+      renderFailedPanel(missing)
+    ) : (
+      <GeneratingNotesPanel autoFocus={focusGenerating} />
+    );
+
+  // ---- Export and share ----------------------------------------------------
+  const [isExportOpen, setIsExportOpen] = useState(false);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+  const rememberTrigger = () => {
+    returnFocusRef.current = document.activeElement as HTMLElement | null;
+  };
+  const restoreFocus = () => {
+    const el = returnFocusRef.current;
+    window.requestAnimationFrame(() => el?.focus());
+  };
+  const openExport = () => {
+    rememberTrigger();
+    setIsExportOpen(true);
+  };
+  const closeExport = () => {
+    setIsExportOpen(false);
+    restoreFocus();
+  };
+  const openShare = () => {
+    rememberTrigger();
+    setIsShareModalOpen(true);
+  };
+  const closeShare = () => {
+    setIsShareModalOpen(false);
+    restoreFocus();
+  };
+
+  const notesLink = `${window.location.origin}/meetings/${meetingId ?? meeting.id}`;
+
+  const copyNotesLink = async () => {
+    try {
+      await navigator.clipboard.writeText(notesLink);
+    } catch {
+      // Older browsers / insecure origins: fall back to a hidden textarea
+      const ta = document.createElement('textarea');
+      ta.value = notesLink;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      if (!ok) {
+        toast.error("Couldn't copy the link", { description: notesLink });
+        return;
+      }
+    }
+    toast.success('Notes link copied', { description: notesLink });
+  };
+
+  const shareNotes = async () => {
+    const nav = navigator as Navigator & { share?: (data: ShareData) => Promise<void> };
+    if (nav.share) {
+      try {
+        await nav.share({ title: meetingTitle || 'Meeting notes', text: `Meeting notes: ${meetingTitle}`, url: notesLink });
+        return;
+      } catch (err) {
+        // The user closed the share sheet
+        if ((err as DOMException)?.name === 'AbortError') return;
+      }
+    }
+    await copyNotesLink();
+  };
+
+  /** Print-friendly Minutes in a hidden frame, so the user can "Save as PDF" */
+  const exportMinutesPdf = () => {
+    const e = escapeHtml;
+    const list = (items: string[], ordered = false) =>
+      `<${ordered ? 'ol' : 'ul'}>${items.map((i) => `<li>${e(i)}</li>`).join('')}</${ordered ? 'ol' : 'ul'}>`;
+    const html = `<!doctype html><html lang="en"><head><meta charset="utf-8">
+<title>${e(meetingTitle || 'Meeting')} - Minutes</title>
+<style>
+  @page { margin: 18mm; }
+  body { font: 12pt/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; color: #0f172a; margin: 0; }
+  .brand { color: #0061FF; font-weight: 700; font-size: 10pt; letter-spacing: .08em; text-transform: uppercase; }
+  h1 { font-size: 20pt; margin: 4pt 0 2pt; }
+  h2 { font-size: 13pt; margin: 18pt 0 6pt; border-bottom: 1px solid #e2e8f0; padding-bottom: 3pt; }
+  h3 { font-size: 11.5pt; margin: 10pt 0 2pt; }
+  .meta { color: #475569; font-size: 10.5pt; }
+  ul, ol { margin: 0; padding-left: 18pt; }
+  li { margin: 2pt 0; }
+  .owner { color: #475569; font-size: 10pt; }
+</style></head><body>
+<div class="brand">Minutex · Minutes of meeting</div>
+<h1>${e(meetingTitle || 'Meeting')}</h1>
+<p class="meta">${e(format(meeting.date, 'EEEE, d MMMM yyyy'))} · ${e(format(meeting.date, 'h:mm a'))} · ${e(String(meeting.duration))} · ${e(recordingSource)}</p>
+<h2>Attendees (${meetingParticipants.length})</h2>
+<p>${e(meetingParticipants.join(', '))}</p>
+<h2>Agenda</h2>
+${list(agenda, true)}
+<h2>Discussion</h2>
+${discussion.map((d, i) => `<h3>${i + 1}. ${e(d.topic)} <span class="owner">${e(d.time)}</span></h3><p>${e(d.notes)}</p>`).join('')}
+<h2>Decisions</h2>
+${list(decisions, true)}
+<h2>Next steps</h2>
+${
+  nextSteps.length
+    ? `<ul>${nextSteps
+        .map((n) => `<li>${e(n.text)} <span class="owner">— ${e(n.owner)}, due ${e(format(new Date(n.due), 'MMM d, h:mm a'))}</span></li>`)
+        .join('')}</ul>`
+    : '<p>No follow-ups assigned.</p>'
+}
+</body></html>`;
+
+    const frame = document.createElement('iframe');
+    frame.setAttribute('aria-hidden', 'true');
+    frame.tabIndex = -1;
+    frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;visibility:hidden';
+    document.body.appendChild(frame);
+    const doc = frame.contentDocument;
+    const win = frame.contentWindow;
+    if (!doc || !win) {
+      frame.remove();
+      toast.error("Couldn't open the print view");
+      return;
+    }
+    doc.open();
+    doc.write(html);
+    doc.close();
+    const cleanup = () => window.setTimeout(() => frame.remove(), 500);
+    win.addEventListener('afterprint', cleanup);
+    window.setTimeout(() => {
+      win.focus();
+      win.print();
+      // Some mobile browsers never fire afterprint
+      window.setTimeout(() => frame.isConnected && frame.remove(), 60000);
+    }, 100);
+    toast('Print view opened', { description: 'Choose "Save as PDF" as the printer to download the minutes.' });
   };
 
   // Get status badge color
@@ -818,57 +1082,71 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
     <div className={bordered ? 'pt-6 border-t border-gray-100' : undefined}>
       <h3 className="font-bold text-[#1e3a8a] mb-4 text-lg">Upload Files</h3>
   
-      {/* File Upload Form */}
+      {/* File Upload: a real button that opens the (visually hidden) file picker */}
       <div className="mb-4">
-        <label 
-          htmlFor={inputId} 
-          className="flex flex-col items-center justify-center w-full p-6 border-2 border-dashed border-[#bfdbfe] rounded-xl hover:border-[#60a5fa] hover:bg-[#eff6ff] transition-all cursor-pointer group"
+        <button
+          type="button"
+          id={`${inputId}-trigger`}
+          onClick={() => (document.getElementById(inputId) as HTMLInputElement | null)?.click()}
+          aria-describedby={`${inputId}-hint`}
+          className="flex flex-col items-center justify-center w-full min-h-[44px] p-6 border-2 border-dashed border-[#bfdbfe] rounded-xl hover:border-[#60a5fa] hover:bg-[#eff6ff] transition-all cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0061FF] focus-visible:ring-offset-2"
         >
-          <div className="flex flex-col items-center">
-            <Icons.Upload size={32} className="text-[#1e40af] mb-2 group-hover:text-[#0061FF] transition-colors" />
-            <span className="text-sm font-bold text-[#1e40af] mb-1 group-hover:text-[#0061FF] transition-colors">
-              Click to upload files
-            </span>
-            <span className="text-xs text-gray-500">
-              PDF, DOC, DOCX, XLS, XLSX (Max 10MB)
-            </span>
-          </div>
-          <input 
-            id={inputId} 
-            type="file" 
-            multiple 
-            className="hidden"
-            onChange={handleFileUpload}
-            accept=".pdf,.doc,.docx,.xls,.xlsx"
-          />
-        </label>
+          <Icons.Upload size={32} aria-hidden="true" className="text-[#1e40af] mb-2 group-hover:text-[#0061FF] transition-colors" />
+          <span className="text-sm font-bold text-[#1e40af] mb-1 group-hover:text-[#0061FF] transition-colors">
+            Upload files
+          </span>
+          <span id={`${inputId}-hint`} className="text-xs text-slate-600">
+            PDF, DOC, DOCX, XLS, XLSX (Max 10MB)
+          </span>
+        </button>
+        <input
+          id={inputId}
+          type="file"
+          multiple
+          tabIndex={-1}
+          aria-hidden="true"
+          className="sr-only"
+          onChange={(e) => {
+            handleFileUpload(e);
+            const count = e.target.files?.length ?? 0;
+            if (count) toast.success(`${count} file${count > 1 ? 's' : ''} added`);
+            e.target.value = '';
+          }}
+          accept=".pdf,.doc,.docx,.xls,.xlsx"
+        />
       </div>
 
       {/* Uploaded Files List */}
       {uploadedFiles.length > 0 && (
-        <div className="space-y-2">
+        <ul className="space-y-2" aria-label="Uploaded files">
           {uploadedFiles.map((file, index) => (
-            <div 
-              key={index} 
+            <li
+              key={`${file.name}-${index}`}
               className="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-100 hover:border-[#bfdbfe] transition-colors"
             >
               <div className="flex items-center gap-3 flex-1 min-w-0">
-                <Icons.FileText size={18} className="text-[#0061FF] shrink-0" />
+                <Icons.FileText size={18} aria-hidden="true" className="text-[#0061FF] shrink-0" />
                 <span className="text-sm font-medium text-gray-700 truncate">{file.name}</span>
-                <span className="text-xs text-gray-500 shrink-0">
+                <span className="text-xs text-slate-600 shrink-0">
                   {(file.size / 1024).toFixed(1)} KB
                 </span>
               </div>
               <button
-                onClick={() => removeFile(index)}
+                type="button"
+                onClick={() => {
+                  removeFile(index);
+                  toast(`Removed ${file.name}`);
+                  // Keep keyboard focus in the list instead of losing it to the page
+                  window.requestAnimationFrame(() => document.getElementById(`${inputId}-trigger`)?.focus());
+                }}
                 aria-label={`Remove ${file.name}`}
-                className="w-11 h-11 flex items-center justify-center text-gray-500 hover:text-red-500 hover:bg-red-50 rounded-lg transition-colors shrink-0"
+                className="w-11 h-11 flex items-center justify-center text-slate-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0061FF]"
               >
-                <Icons.X size={16} />
+                <Icons.X size={16} aria-hidden="true" />
               </button>
-            </div>
+            </li>
           ))}
-        </div>
+        </ul>
       )}
     </div>
   );
@@ -943,13 +1221,13 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
                 </div>
                 <span
                   className={`text-sm font-semibold transition-colors ${
-                    state === 'pending' ? 'text-slate-400' : 'text-slate-700'
+                    state === 'pending' ? 'text-slate-500' : 'text-slate-700'
                   }`}
                 >
                   {step.label}
                 </span>
                 {state === 'done' && (
-                  <span className="ml-auto text-xs font-bold text-emerald-500">Done</span>
+                  <span className="ml-auto text-xs font-bold text-emerald-700">Done</span>
                 )}
               </div>
             );
@@ -1349,14 +1627,21 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
 
   // Phone layout, modelled on the Minutex mobile app
   const renderMobile = () => {
-    const statusCfg = STATUS_CONFIG[meetingStatus as MeetingStatus] ?? STATUS_CONFIG.completed;
+    const statusCfg = STATUS_CONFIG[meetingStatus] ?? STATUS_CONFIG.completed;
     const StatusIcon = statusCfg.Icon;
-        const meetingOwner: string | undefined = (meeting as { owner?: string }).owner;
+    // AA contrast for small status text (the shared config uses red-600 on red-50)
+    const statusClass =
+      meetingStatus === 'failed'
+        ? 'bg-red-50 text-red-700 border-red-200'
+        : meetingStatus === 'processing'
+        ? 'bg-amber-50 text-amber-700 border-amber-200'
+        : statusCfg.className;
+    const meetingOwner: string | undefined = (meeting as { owner?: string }).owner;
     const progress = audioSeconds ? (playhead / audioSeconds) * 100 : 0;
     const mobileTabs: { id: MobileTab; label: string; count?: number }[] = [
       { id: 'notes', label: 'Notes' },
       { id: 'transcript', label: 'Transcript' },
-      { id: 'actions', label: 'Actions', count: personTasks.length },
+      { id: 'actions', label: 'Actions', count: notesReady ? personTasks.length : undefined },
       { id: 'files', label: 'Files', count: uploadedFiles.length },
     ];
 
@@ -1375,26 +1660,31 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
       buttons[next]?.focus();
     };
 
+    const topBarBtn =
+      'w-11 h-11 shrink-0 flex items-center justify-center rounded-xl text-slate-700 hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0061FF]';
+
     return (
       <div className="lg:hidden flex-1 min-w-0 flex flex-col min-h-0 bg-transparent">
         {/* Top bar */}
         <div className="shrink-0 flex items-center gap-1 px-2 py-2.5">
-          <button onClick={onBack} aria-label="Back" className="p-2.5 rounded-xl text-slate-700 hover:bg-slate-100">
-            <Icons.ArrowLeft size={22} />
+          <button onClick={onBack} aria-label="Back" className={topBarBtn}>
+            <Icons.ArrowLeft size={22} aria-hidden="true" />
           </button>
           <h1 className="flex-1 text-center text-lg font-bold text-slate-900 pl-16">Meeting</h1>
-          <button onClick={startEditTitle} aria-label="Edit title" className="p-2.5 rounded-xl text-slate-700 hover:bg-slate-100">
-            <Icons.Edit size={20} />
+          <button onClick={startEditTitle} aria-label="Edit title" className={topBarBtn}>
+            <Icons.Edit size={20} aria-hidden="true" />
           </button>
           <button
-            onClick={() => toast.success('Exporting meeting notes…')}
-            aria-label="Download notes"
-            className="p-2.5 rounded-xl text-slate-700 hover:bg-slate-100"
+            onClick={openExport}
+            aria-label="Download or export notes"
+            aria-haspopup="dialog"
+            aria-expanded={isExportOpen}
+            className={topBarBtn}
           >
-            <Icons.Download size={20} />
+            <Icons.Download size={20} aria-hidden="true" />
           </button>
-          <button onClick={() => setIsShareModalOpen(true)} aria-label="Share" className="p-2.5 rounded-xl text-slate-700 hover:bg-slate-100">
-            <Icons.Share2 size={20} />
+          <button onClick={openShare} aria-label="Share" aria-haspopup="dialog" className={topBarBtn}>
+            <Icons.Share2 size={20} aria-hidden="true" />
           </button>
         </div>
 
@@ -1503,9 +1793,10 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
                     </button>
                   )}
                   <span
-                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border ${statusCfg.className}`}
+                    className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-bold border ${statusClass}`}
                   >
-                    <StatusIcon size={11} className={statusCfg.pulse ? 'animate-pulse' : ''} />
+                    <StatusIcon size={11} aria-hidden="true" className={statusCfg.pulse ? 'motion-safe:animate-pulse' : ''} />
+                    <span className="sr-only">Status: </span>
                     {statusCfg.label}
                   </span>
                 </div>
@@ -1515,15 +1806,15 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
 
             {/* Date, time, duration and owner */}
             <div className="mt-1.5 flex items-center gap-1.5 text-xs text-slate-500 font-medium whitespace-nowrap min-w-0">
-              <Icons.Calendar size={12} aria-hidden="true" className="text-slate-400 shrink-0" />
+              <Icons.Calendar size={12} aria-hidden="true" className="text-slate-500 shrink-0" />
               <span>{format(meeting.date, 'MMM d, yyyy')}</span>
-              <span className="text-slate-300">•</span>
+              <span aria-hidden="true" className="text-slate-300">•</span>
               <span>{format(meeting.date, 'h:mm a')}</span>
-              <span className="text-slate-300">•</span>
+              <span aria-hidden="true" className="text-slate-300">•</span>
               <span>{meeting.duration}</span>
               {meetingOwner && (
                 <>
-                  <span className="text-slate-300">•</span>
+                  <span aria-hidden="true" className="text-slate-300">•</span>
                   <span className="truncate min-w-0">{meetingOwner}</span>
                 </>
               )}
@@ -1651,7 +1942,9 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
             aria-labelledby={`mtab-${mobileTab}`}
             className="rounded-3xl bg-white p-5 text-slate-700 leading-relaxed shadow-[0_2px_10px_rgb(0,0,0,0.02)]"
           >
-            {mobileTab === 'notes' && (
+            {mobileTab === 'notes' && !notesReady && renderNotReady('notes')}
+
+            {mobileTab === 'notes' && notesReady && (
               <>
                 {/* Summary / Minutes / Mind map: one tab, three clearly different views */}
                 <div
@@ -1686,7 +1979,16 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
               </>
             )}
 
-            {mobileTab === 'transcript' && (
+            {mobileTab === 'transcript' && meetingStatus === 'failed' && <NoTranscriptState onReprocess={handleReprocess} />}
+
+            {mobileTab === 'transcript' && meetingStatus === 'processing' && (
+              <GeneratingNotesPanel
+                title="Transcribing your recording"
+                description="The transcript appears here as soon as it's ready."
+              />
+            )}
+
+            {mobileTab === 'transcript' && notesReady && (
               <div className="space-y-5">
                 {renderSpeakersPanel()}
                 {transcriptData.map((entry) => {
@@ -1717,7 +2019,9 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
               </div>
             )}
 
-            {mobileTab === 'actions' && (
+            {mobileTab === 'actions' && !notesReady && renderNotReady('action items')}
+
+            {mobileTab === 'actions' && notesReady && (
               <>
                 {renderUnnamedHint()}
                 {renderActionItems()}
@@ -1726,6 +2030,17 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
 
             {mobileTab === 'files' && renderUploads('file-upload-mobile', false)}
           </section>
+
+          {/* Picker behind "Upload a new recording" on a failed meeting */}
+          <input
+            ref={newRecordingInputRef}
+            type="file"
+            accept="audio/*,video/*"
+            tabIndex={-1}
+            aria-hidden="true"
+            className="sr-only"
+            onChange={handleNewRecording}
+          />
         </div>
       </div>
     );
@@ -1735,10 +2050,29 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
     <>
       {renderParticipantsSheet()}
       {renderRenameSpeakerSheet()}
-      <ShareModal 
-      isOpen={isShareModalOpen} 
-      onClose={() => setIsShareModalOpen(false)} 
-    />
+      <ShareModal
+        isOpen={isShareModalOpen}
+        onClose={closeShare}
+        link={notesLink}
+        title={meetingTitle}
+      />
+      <ExportNotesSheet
+        isOpen={isExportOpen}
+        onClose={closeExport}
+        minutesAvailable={notesReady}
+        onExportPdf={() => {
+          closeExport();
+          exportMinutesPdf();
+        }}
+        onCopyLink={() => {
+          closeExport();
+          void copyNotesLink();
+        }}
+        onShare={() => {
+          closeExport();
+          void shareNotes();
+        }}
+      />
 
     <EditSummaryModal
       key={`${aiSummary}-${isEditSummaryOpen}`}
@@ -1837,7 +2171,7 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
             )}
 
             {/* Meta line (matches the meeting card) */}
-            <div className="flex items-center flex-wrap gap-x-2 gap-y-1 text-sm text-slate-400 mt-1.5 font-medium">
+            <div className="flex items-center flex-wrap gap-x-2 gap-y-1 text-sm text-slate-500 mt-1.5 font-medium">
               {/* Project badge (editable) */}
               {isEditingProject ? (
                 <select
@@ -1887,12 +2221,17 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
           </div>
         </div>
         <div className="flex items-center gap-2 sm:gap-3 flex-wrap">
-          <button className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-white border border-[#bfdbfe] text-[#1e40af] rounded-lg hover:bg-[#eff6ff] font-medium transition-colors text-sm">
-            <Icons.FileText size={18} />
+          <button
+            onClick={openExport}
+            aria-label="Export notes"
+            className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-white border border-[#bfdbfe] text-[#1e40af] rounded-lg hover:bg-[#eff6ff] font-medium transition-colors text-sm"
+          >
+            <Icons.FileText size={18} aria-hidden="true" />
             <span className="hidden sm:inline">Export Notes</span>
           </button>
-          <button 
-            onClick={() => setIsShareModalOpen(true)}
+          <button
+            onClick={openShare}
+            aria-label="Share"
             className="flex items-center gap-2 px-3 sm:px-4 py-2 bg-[#0061FF] text-white rounded-lg hover:bg-[#2563eb] font-medium transition-colors shadow-sm text-sm"
           >
             <Icons.Share2 size={18} />
@@ -1938,7 +2277,12 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
                   'Summary will appear after the meeting',
                   'Your AI summary and mindmap are generated automatically once you stop the recording.'
                 )}
-              {activeTranscriptTab === 'summary' && !isLive && (
+              {(activeTranscriptTab === 'summary' || activeTranscriptTab === 'mom') && !isLive && !notesReady && (
+                <div className="max-w-xl mx-auto bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8">
+                  {renderNotReady('notes')}
+                </div>
+              )}
+              {activeTranscriptTab === 'summary' && !isLive && notesReady && (
                 <div className="max-w-3xl mx-auto space-y-6">
                   <div className="bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8 text-slate-700 leading-relaxed">
                     {renderSummarySection()}
@@ -1955,7 +2299,7 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
                   'Minutes will appear after the meeting',
                   'Key decisions and minutes of meeting are compiled once the recording stops.'
                 )}
-              {activeTranscriptTab === 'mom' && !isLive && (
+              {activeTranscriptTab === 'mom' && !isLive && notesReady && (
                 <div className="max-w-3xl mx-auto bg-white rounded-2xl border border-gray-100 shadow-sm p-6 sm:p-8 text-slate-700 leading-relaxed">
                   {renderMinutesSection()}
                 </div>
@@ -2063,7 +2407,15 @@ export function MeetingDetail({ onBack, meetingId, showTranscript = true, onEndL
             )}
 
             <div className="grid grid-cols-1 gap-8">
-              {renderActionItems()}
+              {notesReady ? (
+                renderActionItems()
+              ) : (
+                <p className="text-sm text-slate-600">
+                  {meetingStatus === 'failed'
+                    ? 'Action items will appear after the recording is re-processed.'
+                    : 'Action items will appear once your notes are ready.'}
+                </p>
+              )}
 
               {renderUploads('file-upload')}
             </div>

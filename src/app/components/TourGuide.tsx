@@ -85,7 +85,13 @@ export function TourGuide({ isOpen, steps, onClose }: TourGuideProps) {
     const timer = window.setTimeout(() => nextButtonRef.current?.focus(), 50);
     return () => {
       window.clearTimeout(timer);
-      previous?.focus?.();
+      // A tap on iOS doesn't focus the button that opened the tour, so fall
+      // back to the Tutorial button rather than leaving focus on <body>
+      const target =
+        previous && previous !== document.body && previous.isConnected
+          ? previous
+          : document.querySelector<HTMLElement>('[data-tour-trigger]');
+      window.requestAnimationFrame(() => target?.focus({ preventScroll: true }));
     };
   }, [isOpen]);
 

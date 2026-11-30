@@ -24,8 +24,13 @@ const PALETTE = ['#22a06b', '#d63a3a', '#0ea5e9', '#7c4a3a', '#8b5cf6', '#f97316
 const FONT_SIZE = 13;
 const ROOT_FONT_SIZE = 14;
 const ROW = 28; // vertical space per visible leaf
-const GAP_X = 46; // horizontal gap between a node's line end and its children
+const GAP_X = 28; // horizontal gap between a node's line end and its children
 const PAD = 16;
+// Smallest zoom the map opens at, so 13px labels stay around 8px or larger
+const MIN_ZOOM = 0.6;
+// Long labels wrap onto extra lines instead of widening the whole map
+const MAX_LABEL_W = 120;
+const LINE_H = 15;
 const DOT_R = 4.5;
 
 interface Positioned {
@@ -35,9 +40,29 @@ interface Positioned {
   y: number; // underline y
   width: number; // underline length
   color: string;
+  /** Label split into lines that fit MAX_LABEL_W */
+  lines: string[];
   parent?: Positioned;
   hasChildren: boolean;
   collapsed: boolean;
+}
+
+/** Greedy word wrap of a label to the given width */
+function wrapLabel(text: string, size: number, bold: boolean, max: number): string[] {
+  if (textWidth(text, size, bold) <= max) return [text];
+  const lines: string[] = [];
+  let line = '';
+  for (const word of text.split(' ')) {
+    const next = line ? `${line} ${word}` : word;
+    if (line && textWidth(next, size, bold) > max) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = next;
+    }
+  }
+  if (line) lines.push(line);
+  return lines;
 }
 
 let measureCtx: CanvasRenderingContext2D | null = null;
@@ -57,19 +82,36 @@ function textWidth(text: string, size: number, bold: boolean) {
  */
 export function MindMapTree({ root, title = 'Mind map', onNameClick }: MindMapTreeProps) {
   const [isFull, setIsFull] = useState(false);
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  // Deeper branches (e.g. each owner's tasks) start closed so the overview
+  // fits a phone screen at a readable size; tap a circle to open them
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => {
+    const ids = new Set<string>();
+    const walk = (n: MindMapNode, depth: number) => {
+      if (depth >= 2 && n.children?.length) ids.add(n.id);
+      n.children?.forEach((c) => walk(c, depth + 1));
+    };
+    walk(root, 0);
+    return ids;
+  });
   const [zoom, setZoom] = useState(1);
+  // Opens fitted to the screen width; manual zoom turns this off until "Fit"
+  const [autoFit, setAutoFit] = useState(true);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const layout = useMemo(() => {
     const nodes: Positioned[] = [];
-    let leafIndex = 0;
+    let cursorY = PAD + 22;
     let colorIndex = 0;
+    const fontOf = (depth: number) => (depth === 0 ? ROOT_FONT_SIZE : FONT_SIZE);
+    const linesOf = (n: MindMapNode, depth: number) =>
+      depth === 0 ? [n.label] : wrapLabel(n.label, fontOf(depth), depth <= 1, MAX_LABEL_W);
+    const lineWidth = (lines: string[], depth: number) =>
+      Math.max(...lines.map((l) => textWidth(l, fontOf(depth), depth <= 1))) + 12;
 
     // Column x per depth comes from the widest label at the previous depth
     const widths: number[] = [];
     const visit = (n: MindMapNode, depth: number) => {
-      const w = textWidth(n.label, depth === 0 ? ROOT_FONT_SIZE : FONT_SIZE, depth <= 1) + 12;
+      const w = lineWidth(linesOf(n, depth), depth);
       widths[depth] = Math.max(widths[depth] ?? 0, w);
       if (!collapsed.has(n.id)) n.children?.forEach((c) => visit(c, depth + 1));
     };
@@ -80,21 +122,24 @@ export function MindMapTree({ root, title = 'Mind map', onNameClick }: MindMapTr
     const place = (n: MindMapNode, depth: number, parent: Positioned | undefined, color: string): Positioned => {
       const isCollapsed = collapsed.has(n.id);
       const kids = !isCollapsed ? n.children ?? [] : [];
+      const lines = linesOf(n, depth);
       const p: Positioned = {
         node: n,
         depth,
         x: columnX[depth],
         y: 0,
-        width: depth === 0 ? widths[0] : textWidth(n.label, FONT_SIZE, depth <= 1) + 12,
+        width: depth === 0 ? widths[0] : lineWidth(lines, depth),
         color,
+        lines,
         parent,
         hasChildren: !!n.children?.length,
         collapsed: isCollapsed,
       };
       nodes.push(p);
       if (!kids.length) {
-        p.y = PAD + 22 + leafIndex * ROW;
-        leafIndex += 1;
+        // Extra lines sit above the underline, so push this leaf down
+        p.y = cursorY + (lines.length - 1) * LINE_H;
+        cursorY = p.y + ROW;
       } else {
         const placed = kids.map((c) => place(c, depth + 1, p, PALETTE[colorIndex++ % PALETTE.length]));
         p.y = (placed[0].y + placed[placed.length - 1].y) / 2;
@@ -104,11 +149,20 @@ export function MindMapTree({ root, title = 'Mind map', onNameClick }: MindMapTr
     place(root, 0, undefined, '#2563eb');
 
     const width = Math.max(...nodes.map((n) => n.x + n.width)) + PAD + DOT_R * 2;
-    const height = PAD * 2 + leafIndex * ROW;
+    const height = cursorY - ROW + PAD + 12;
     return { nodes, width, height };
   }, [root, collapsed]);
 
-  // Start with the root in view: left edge, vertically centred on it
+  // Fit the whole map to the available width (never below a readable size)
+  useLayoutEffect(() => {
+    const el = scrollRef.current;
+    if (!autoFit || !el) return;
+    const fit = (el.clientWidth - 4) / layout.width;
+    setZoom(Math.min(1.2, Math.max(MIN_ZOOM, Math.floor(fit * 20) / 20)));
+  }, [autoFit, layout.width, isFull]);
+
+  // Keep the root in view: left edge, vertically centred on it. Only when the
+  // map or the view changes, not on every parent re-render or manual zoom.
   const rootY = layout.nodes[0]?.y ?? 0;
   useLayoutEffect(() => {
     const el = scrollRef.current;
@@ -118,9 +172,8 @@ export function MindMapTree({ root, title = 'Mind map', onNameClick }: MindMapTr
       el.scrollTop = Math.max(0, rootY * zoom - el.clientHeight / 2);
     });
     return () => cancelAnimationFrame(frame);
-    // Only when the map or the view changes, not on every collapse
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [root, isFull]);
+  }, [root.id, isFull, autoFit && zoom]);
 
   useEffect(() => {
     if (!isFull) return;
@@ -136,11 +189,11 @@ export function MindMapTree({ root, title = 'Mind map', onNameClick }: MindMapTr
       return next;
     });
 
-  const setZoomClamped = (z: number) => setZoom(Math.min(2, Math.max(0.5, Math.round(z * 10) / 10)));
-  const fitWidth = () => {
-    const el = scrollRef.current;
-    if (el) setZoomClamped((el.clientWidth - 4) / layout.width);
+  const setZoomClamped = (z: number) => {
+    setAutoFit(false);
+    setZoom(Math.min(2, Math.max(0.5, Math.round(z * 10) / 10)));
   };
+  const fitWidth = () => setAutoFit(true);
 
   // Screen-reader version of the same structure
   const renderOutline = (n: MindMapNode) => (
@@ -175,7 +228,8 @@ export function MindMapTree({ root, title = 'Mind map', onNameClick }: MindMapTr
         <button
           type="button"
           onClick={fitWidth}
-          className="h-10 px-3 rounded-lg text-xs font-bold text-[#0061FF] hover:bg-blue-50"
+          aria-pressed={autoFit}
+          className={`h-10 px-3 rounded-lg text-xs font-bold ${autoFit ? 'bg-blue-50 text-[#0061FF]' : 'text-[#0061FF] hover:bg-blue-50'}`}
         >
           Fit
         </button>
@@ -195,7 +249,7 @@ export function MindMapTree({ root, title = 'Mind map', onNameClick }: MindMapTr
         ref={scrollRef}
         data-mindmap-scroll
         className={`overflow-auto rounded-xl border border-slate-100 bg-white overscroll-contain ${
-          full ? 'flex-1 min-h-0' : 'h-[420px]'
+          full ? 'flex-1 min-h-0' : 'max-h-[420px]'
         }`}
       >
         <svg
@@ -229,7 +283,7 @@ export function MindMapTree({ root, title = 'Mind map', onNameClick }: MindMapTr
               <line x1={n.x} y1={n.y} x2={n.x + n.width} y2={n.y} stroke={n.color} strokeWidth={n.depth === 0 ? 2 : 1.4} />
               <text
                 x={n.x + 4}
-                y={n.y - 6}
+                y={n.y - 6 - (n.lines.length - 1) * LINE_H}
                 fontSize={n.depth === 0 ? ROOT_FONT_SIZE : FONT_SIZE}
                 fontWeight={n.depth <= 1 ? 600 : 400}
                 fill={n.node.speakerId && onNameClick ? '#0061FF' : '#1e293b'}
@@ -237,7 +291,11 @@ export function MindMapTree({ root, title = 'Mind map', onNameClick }: MindMapTr
                 onClick={n.node.speakerId && onNameClick ? () => onNameClick(n.node.speakerId!) : undefined}
                 style={n.node.speakerId && onNameClick ? { cursor: 'pointer' } : undefined}
               >
-                {n.node.label}
+                {n.lines.map((line, i) => (
+                  <tspan key={i} x={n.x + 4} dy={i === 0 ? 0 : LINE_H}>
+                    {line}
+                  </tspan>
+                ))}
               </text>
               {n.hasChildren && (
                 <circle

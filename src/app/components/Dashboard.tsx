@@ -6,6 +6,8 @@ import { AnimatedBot } from './AnimatedBot';
 import { MeetingLauncher, LauncherMode } from './MeetingLauncher';
 import { MeetingCard } from './MeetingCard';
 import { DeviceStatusCard, ConnectedDevice, DeviceStatus } from './DeviceStatusCard';
+import { EmptyMeetings } from './MeetingListStates';
+import { isSimulated } from './OfflineBanner';
 
 interface DashboardProps {
   onSelectMeeting: (meetingId: string) => void;
@@ -35,11 +37,16 @@ interface DashboardProps {
   onViewAll?: (query?: string) => void;
   /** Last meeting the user opened, shown under "Last viewed" */
   lastOpenedMeetingId?: string | null;
+  /** Starts the first recording from the empty state; the button is hidden when absent */
+  onRecordFirstMeeting?: () => void;
 }
 
-export function Dashboard({ onSelectMeeting, activeMeeting, onOpenTranscript, onStopRecording, onStartInPerson, onStartOnline, onStartTour, onOpenRecordFlow, launcherMode, onLauncherModeChange, pairedDevice, deviceStatus = 'disconnected', onConnectDevice, onForgetDevice, onDisconnectDevice, onRecordWithDevice, devicePendingCount = 0, onSyncDevice, onViewAll, lastOpenedMeetingId }: DashboardProps) {
+export function Dashboard({ onSelectMeeting, activeMeeting, onOpenTranscript, onStopRecording, onStartInPerson, onStartOnline, onStartTour, onOpenRecordFlow, launcherMode, onLauncherModeChange, pairedDevice, deviceStatus = 'disconnected', onConnectDevice, onForgetDevice, onDisconnectDevice, onRecordWithDevice, devicePendingCount = 0, onSyncDevice, onViewAll, lastOpenedMeetingId, onRecordFirstMeeting }: DashboardProps) {
   const [query, setQuery] = useState('');
-  const lastMeeting = lastOpenedMeetingId ? meetings.find((m) => m.id === lastOpenedMeetingId) : undefined;
+  // ?simulate=new-account previews a brand-new account with no meetings
+  const [allMeetings] = useState(() => (isSimulated('new-account') ? [] : meetings));
+  const isNewAccount = allMeetings.length === 0;
+  const lastMeeting = lastOpenedMeetingId ? allMeetings.find((m) => m.id === lastOpenedMeetingId) : undefined;
 
   const submitSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,9 +63,10 @@ export function Dashboard({ onSelectMeeting, activeMeeting, onOpenTranscript, on
         {onStartTour && (
           <button
             onClick={onStartTour}
-            className="shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white border border-transparent text-sm font-bold text-slate-600 shadow-sm hover:text-[#0061FF] hover:border-blue-200 transition-colors"
+            data-tour-trigger
+            className="shrink-0 inline-flex items-center gap-2 min-h-[44px] px-4 py-2.5 rounded-xl bg-white border border-transparent text-sm font-bold text-slate-600 shadow-sm hover:text-[#0061FF] hover:border-blue-200 transition-colors"
           >
-            <Icons.BookOpen size={16} />
+            <Icons.BookOpen size={16} aria-hidden="true" />
             Tutorial
           </button>
         )}
@@ -180,18 +188,24 @@ export function Dashboard({ onSelectMeeting, activeMeeting, onOpenTranscript, on
       <div data-tour="recent">
         <div className="flex items-center justify-between mb-6">
           <h3 className="text-xl font-bold text-slate-800">Recent Meetings</h3>
-          <button onClick={() => onViewAll?.()} className="text-sm font-bold text-[#0061FF] hover:text-blue-700 bg-blue-50 px-3 py-2.5 rounded-lg transition-colors">View All</button>
+          {!isNewAccount && (
+            <button onClick={() => onViewAll?.()} className="min-h-[44px] text-sm font-bold text-[#0061FF] hover:text-blue-700 bg-blue-50 px-3 py-2.5 rounded-lg transition-colors">View All</button>
+          )}
         </div>
 
-        <div className="space-y-4">
-          {meetings.slice(0, 3).map((meeting) => (
-            <MeetingCard
-              key={meeting.id}
-              meeting={meeting}
-              onClick={() => onSelectMeeting(meeting.id)}
-            />
-          ))}
-        </div>
+        {isNewAccount ? (
+          <EmptyMeetings onRecord={onRecordFirstMeeting} />
+        ) : (
+          <div className="space-y-4">
+            {allMeetings.slice(0, 3).map((meeting) => (
+              <MeetingCard
+                key={meeting.id}
+                meeting={meeting}
+                onClick={() => onSelectMeeting(meeting.id)}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </div>
   );

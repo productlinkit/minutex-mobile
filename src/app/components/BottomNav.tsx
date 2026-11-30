@@ -79,7 +79,7 @@ export function BottomNav({ active, onSelect, onNewMeeting, hasUnread = false, s
           <button
             data-tour="new-meeting"
             onClick={onNewMeeting}
-            aria-label="New meeting"
+            aria-label="Record your meeting"
             className="group relative block w-16 h-16 rounded-full motion-safe:animate-[fab-float_3s_ease-in-out_infinite]"
           >
             {/* Soft pulsing halo behind the button */}

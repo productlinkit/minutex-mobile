@@ -3,11 +3,15 @@ import { format } from 'date-fns';
 import { Icons } from './Icons';
 import { meetings } from '../data/mockData';
 import { MeetingCard } from './MeetingCard';
+import { EmptyMeetings } from './MeetingListStates';
+import { isSimulated } from './OfflineBanner';
 
 interface MyMeetingsProps {
   onSelectMeeting: (meetingId: string) => void;
   /** Prefilled search, e.g. from the Home search box */
   initialQuery?: string;
+  /** Starts a recording from the empty state; the button is hidden when absent */
+  onRecordFirstMeeting?: () => void;
 }
 
 type Filter = 'all' | 'recorded' | 'shared';
@@ -25,7 +29,10 @@ const ITEMS_PER_PAGE = 10;
 const inputClass =
   'w-full px-3 py-2.5 bg-white border border-slate-200 text-slate-700 rounded-xl text-sm font-medium focus:outline-none focus:border-blue-300 focus:ring-4 focus:ring-blue-100/50';
 
-export function MyMeetings({ onSelectMeeting, initialQuery = '' }: MyMeetingsProps) {
+export function MyMeetings({ onSelectMeeting, initialQuery = '', onRecordFirstMeeting }: MyMeetingsProps) {
+  // ?simulate=new-account previews a brand-new account with no meetings
+  const [allMeetings] = useState(() => (isSimulated('new-account') ? [] : meetings));
+  const isNewAccount = allMeetings.length === 0;
   const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [filter, setFilter] = useState<Filter>('all');
   const [currentPage, setCurrentPage] = useState(1);
@@ -37,7 +44,7 @@ export function MyMeetings({ onSelectMeeting, initialQuery = '' }: MyMeetingsPro
 
   const hasDateFilter = Boolean(fromDate || toDate);
 
-  const filteredMeetings = meetings.filter((meeting) => {
+  const filteredMeetings = allMeetings.filter((meeting) => {
     if (!meeting.title.toLowerCase().includes(searchQuery.trim().toLowerCase())) return false;
     if (filter === 'recorded' && meeting.owner !== CURRENT_USER) return false;
     if (filter === 'shared' && meeting.owner === CURRENT_USER) return false;
@@ -59,6 +66,21 @@ export function MyMeetings({ onSelectMeeting, initialQuery = '' }: MyMeetingsPro
     listTopRef.current?.scrollIntoView({ block: 'start' });
   };
 
+  const hasQuery = searchQuery.trim().length > 0;
+
+  const clearSearch = () => {
+    setSearchQuery('');
+    resetPage();
+  };
+
+  const clearAllFilters = () => {
+    setSearchQuery('');
+    setFilter('all');
+    setFromDate('');
+    setToDate('');
+    resetPage();
+  };
+
   const clearDates = () => {
     setFromDate('');
     setToDate('');
@@ -69,11 +91,18 @@ export function MyMeetings({ onSelectMeeting, initialQuery = '' }: MyMeetingsPro
     <div className="flex-1 overflow-y-auto px-4 pt-2 pb-6">
       <div ref={listTopRef} className="mb-4 scroll-mt-4">
         <h2 className="text-2xl font-bold text-slate-800">My Meetings</h2>
-        <p className="text-sm text-slate-500 mt-0.5">
-          {filteredMeetings.length} meeting{filteredMeetings.length === 1 ? '' : 's'}
-          {hasDateFilter && ' in the selected dates'}
-        </p>
+        {!isNewAccount && (
+          <p className="text-sm text-slate-500 mt-0.5" aria-live="polite">
+            {filteredMeetings.length} meeting{filteredMeetings.length === 1 ? '' : 's'}
+            {hasDateFilter && ' in the selected dates'}
+          </p>
+        )}
       </div>
+
+      {isNewAccount ? (
+        <EmptyMeetings onRecord={onRecordFirstMeeting} />
+      ) : (
+      <>
 
       {/* Search + date filter toggle */}
       <div className="flex items-center gap-2 mb-3">
@@ -130,7 +159,7 @@ export function MyMeetings({ onSelectMeeting, initialQuery = '' }: MyMeetingsPro
             </label>
           </div>
           {hasDateFilter && (
-            <button onClick={clearDates} className="mt-2 text-xs font-bold text-[#0061FF]">
+            <button onClick={clearDates} className="mt-1 min-h-[44px] px-1 text-sm font-bold text-[#0061FF]">
               Clear dates
             </button>
           )}
@@ -145,7 +174,7 @@ export function MyMeetings({ onSelectMeeting, initialQuery = '' }: MyMeetingsPro
             role="tab"
             aria-selected={filter === id}
             onClick={() => { setFilter(id); resetPage(); }}
-            className={`py-2 rounded-lg text-[13px] font-bold whitespace-nowrap transition-all ${
+            className={`min-h-[40px] py-2 rounded-lg text-[13px] font-bold whitespace-nowrap transition-all ${
               filter === id ? 'bg-white text-[#0061FF] shadow-sm' : 'text-slate-500 hover:text-slate-700'
             }`}
           >
@@ -160,12 +189,38 @@ export function MyMeetings({ onSelectMeeting, initialQuery = '' }: MyMeetingsPro
             <MeetingCard key={meeting.id} meeting={meeting} onClick={() => onSelectMeeting(meeting.id)} />
           ))
         ) : (
-          <div className="flex flex-col items-center justify-center py-16 text-center">
-            <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mb-4 text-slate-300">
+          <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
+            <div className="w-16 h-16 bg-white rounded-full flex items-center justify-center mb-4 text-slate-400" aria-hidden="true">
               <Icons.Search size={28} />
             </div>
-            <h3 className="text-base font-bold text-slate-700 mb-1">No meetings found</h3>
-            <p className="text-sm text-slate-500">Try another search or change the filters.</p>
+            <h3 className="text-base font-bold text-slate-800 mb-1">
+              {hasQuery ? <>No results for “{searchQuery.trim()}”</> : 'No meetings match these filters'}
+            </h3>
+            <p className="text-sm text-slate-500">
+              {hasQuery
+                ? 'Check the spelling or try a different word.'
+                : 'Try another tab or widen the dates.'}
+            </p>
+            <div className="mt-4 flex flex-wrap justify-center gap-2">
+              {hasQuery && (
+                <button
+                  type="button"
+                  onClick={clearSearch}
+                  className="min-h-[44px] px-5 rounded-xl bg-[#0061FF] text-white text-sm font-bold hover:bg-blue-700 transition-colors"
+                >
+                  Clear search
+                </button>
+              )}
+              {(filter !== 'all' || hasDateFilter) && (
+                <button
+                  type="button"
+                  onClick={clearAllFilters}
+                  className="min-h-[44px] px-5 rounded-xl bg-white border border-slate-200 text-slate-700 text-sm font-bold hover:border-blue-200 hover:text-[#0061FF] transition-colors"
+                >
+                  {hasQuery ? 'Clear all filters' : 'Clear filters'}
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>
@@ -176,7 +231,7 @@ export function MyMeetings({ onSelectMeeting, initialQuery = '' }: MyMeetingsPro
           <button
             onClick={() => goToPage(currentPage - 1)}
             disabled={currentPage === 1}
-            className="flex items-center gap-1 px-3 py-2.5 rounded-xl bg-white shadow-[0_2px_10px_rgb(0,0,0,0.02)] text-sm font-bold text-slate-600 disabled:opacity-40"
+            className="flex items-center gap-1 min-h-[44px] px-3 py-2.5 rounded-xl bg-white shadow-[0_2px_10px_rgb(0,0,0,0.02)] text-sm font-bold text-slate-600 disabled:opacity-40"
           >
             <Icons.ChevronLeft size={16} />
             Prev
@@ -187,12 +242,14 @@ export function MyMeetings({ onSelectMeeting, initialQuery = '' }: MyMeetingsPro
           <button
             onClick={() => goToPage(currentPage + 1)}
             disabled={currentPage === totalPages}
-            className="flex items-center gap-1 px-3 py-2.5 rounded-xl bg-white shadow-[0_2px_10px_rgb(0,0,0,0.02)] text-sm font-bold text-slate-600 disabled:opacity-40"
+            className="flex items-center gap-1 min-h-[44px] px-3 py-2.5 rounded-xl bg-white shadow-[0_2px_10px_rgb(0,0,0,0.02)] text-sm font-bold text-slate-600 disabled:opacity-40"
           >
             Next
             <Icons.ChevronRight size={16} />
           </button>
         </div>
+      )}
+      </>
       )}
     </div>
   );
