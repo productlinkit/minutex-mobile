@@ -244,7 +244,12 @@ export default function App() {
     setPairedDevice(device);
     savePairedDevice(device);
     setConnectedDevice(device);
+    // Land on Home, where the device card shows it's ready to record
+    setView('dashboard');
+    setActiveTab('dashboard');
   };
+
+  const deviceStatus = connectedDevice ? 'connected' : isReconnecting ? 'connecting' : 'disconnected';
 
   const handleReconnectDevice = () => {
     if (!pairedDevice || connectedDevice) return;
@@ -510,7 +515,17 @@ export default function App() {
     }
 
     if (activeTab === 'more') {
-      return <MoreMenu onSelect={navigateTo} planId={currentPlanId} notificationCount={notificationCount} isAdmin />;
+      return (
+        <MoreMenu
+          onSelect={navigateTo}
+          planId={currentPlanId}
+          notificationCount={notificationCount}
+          isAdmin
+          deviceName={pairedDevice?.name}
+          deviceStatus={deviceStatus}
+          onAddDevice={() => setIsAddDeviceOpen(true)}
+        />
+      );
     }
 
     // Default to Dashboard view
@@ -574,7 +589,11 @@ export default function App() {
         onClose={() => setIsAddDeviceOpen(false)}
         pairedDevice={pairedDevice}
         pairedStatus={connectedDevice ? 'connected' : isReconnecting ? 'connecting' : 'disconnected'}
-        onReconnect={handleReconnectDevice}
+        onReconnect={() => {
+          handleReconnectDevice();
+          setView('dashboard');
+          setActiveTab('dashboard');
+        }}
         onConnected={handleDeviceConnected}
       />
 
@@ -608,6 +627,10 @@ export default function App() {
         isOpen={isNewMeetingOpen}
         onClose={() => setIsNewMeetingOpen(false)}
         onInPerson={() => requireAIConsent(() => setIsMicRecordOpen(true))}
+        deviceName={pairedDevice?.name}
+        deviceStatus={deviceStatus}
+        onRecordWithDevice={() => requireAIConsent(() => setIsDeviceRecordOpen(true))}
+        onAddDevice={() => setIsAddDeviceOpen(true)}
         onOnline={(url) => requireAIConsent(() => handleStartLiveRecording(url))}
         onUpload={(file) =>
           requireAIConsent(() => {

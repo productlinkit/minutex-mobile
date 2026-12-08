@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CloudOff, FileX } from 'lucide-react';
 import { Icons } from './Icons';
 import { getIsOnline, useOnlineStatus } from './OfflineBanner';
+import minutexNoteImage from '../../assets/minutex-note/2_minutex_layar_nyala.png';
 
 interface NewMeetingSheetProps {
   isOpen: boolean;
@@ -9,9 +10,15 @@ interface NewMeetingSheetProps {
   onInPerson: () => void;
   onOnline: (url: string) => void;
   onUpload: (file: File) => void;
+  /** Paired Minutex recorder, if any */
+  deviceName?: string | null;
+  deviceStatus?: 'connected' | 'connecting' | 'disconnected';
+  onRecordWithDevice: () => void;
+  /** Opens Add Device, to pair a recorder or reconnect the paired one */
+  onAddDevice: () => void;
 }
 
-type Step = 'choose' | 'online';
+type Step = 'choose' | 'in-person' | 'online';
 
 // Largest file the upload accepts
 const MAX_UPLOAD_MB = 500;
@@ -38,7 +45,17 @@ const uploadProblem = (file: File): string | null => {
 const MEETING_URL = /^(https?:\/\/)?([\w-]+\.)*(zoom\.us|meet\.google\.com|teams\.microsoft\.com|teams\.live\.com)\/\S+/i;
 
 /** Bottom sheet opened from the center nav button: pick how to capture a meeting. */
-export function NewMeetingSheet({ isOpen, onClose, onInPerson, onOnline, onUpload }: NewMeetingSheetProps) {
+export function NewMeetingSheet({
+  isOpen,
+  onClose,
+  onInPerson,
+  onOnline,
+  onUpload,
+  deviceName,
+  deviceStatus = 'disconnected',
+  onRecordWithDevice,
+  onAddDevice,
+}: NewMeetingSheetProps) {
   const [step, setStep] = useState<Step>('choose');
   const [url, setUrl] = useState('');
   const [touched, setTouched] = useState(false);
@@ -77,12 +94,12 @@ export function NewMeetingSheet({ isOpen, onClose, onInPerson, onOnline, onUploa
     {
       id: 'in-person',
       label: 'In person',
-      hint: 'Record a meeting in the same room with your microphone',
+      hint: 'Record a meeting in the same room, with your phone or a Minutex device',
       icon: <Icons.Users size={20} />,
       tone: 'bg-blue-50 text-[#0061FF]',
       onClick: () => {
-        onClose();
-        onInPerson();
+        setNotice(null);
+        setStep('in-person');
       },
     },
     {
@@ -112,6 +129,45 @@ export function NewMeetingSheet({ isOpen, onClose, onInPerson, onOnline, onUploa
       onClick: () => {
         setNotice(null);
         fileInputRef.current?.click();
+      },
+    },
+  ];
+
+  const isDeviceReady = !!deviceName && deviceStatus === 'connected';
+  const deviceHint = !deviceName
+    ? 'No device paired yet. Tap to add your Minutex recorder'
+    : deviceStatus === 'connected'
+      ? `Record with ${deviceName}`
+      : deviceStatus === 'connecting'
+        ? `Connecting to ${deviceName}…`
+        : `${deviceName} isn't connected. Tap to connect it`;
+
+  const inPersonOptions = [
+    {
+      id: 'phone',
+      label: 'Phone microphone',
+      hint: 'Record with this phone',
+      icon: <Icons.Smartphone size={20} />,
+      tone: 'bg-blue-50 text-[#0061FF]',
+      status: null as string | null,
+      onClick: () => {
+        onClose();
+        onInPerson();
+      },
+    },
+    {
+      id: 'device',
+      label: 'Minutex device',
+      hint: deviceHint,
+      icon: (
+        <img src={minutexNoteImage} alt="" className="w-full h-full object-contain scale-125 mix-blend-multiply" />
+      ),
+      tone: 'bg-slate-100 overflow-hidden',
+      status: isDeviceReady ? 'Connected' : null,
+      onClick: () => {
+        onClose();
+        if (isDeviceReady) onRecordWithDevice();
+        else onAddDevice();
       },
     },
   ];
@@ -220,6 +276,47 @@ export function NewMeetingSheet({ isOpen, onClose, onInPerson, onOnline, onUploa
             )}
 
             <input ref={fileInputRef} type="file" accept="audio/*,video/*" className="hidden" onChange={handleFile} />
+          </>
+        ) : step === 'in-person' ? (
+          <>
+            <div className="mb-4 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setStep('choose')}
+                aria-label="Back"
+                className="w-11 h-11 -ml-2 flex items-center justify-center rounded-full text-slate-500 hover:bg-slate-100"
+              >
+                <Icons.ArrowLeft size={18} />
+              </button>
+              <h2 id="new-meeting-title" className="text-lg font-bold text-slate-800">Record in person</h2>
+            </div>
+
+            <div className="space-y-2">
+              {inPersonOptions.map((opt) => (
+                <button
+                  key={opt.id}
+                  onClick={opt.onClick}
+                  className="w-full flex items-center gap-3 rounded-2xl border border-slate-100 bg-white p-3.5 text-left hover:border-blue-100 hover:bg-slate-50 active:scale-[0.99] transition-all"
+                >
+                  <span className={`w-11 h-11 rounded-xl flex items-center justify-center shrink-0 ${opt.tone}`}>
+                    {opt.icon}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="flex items-center gap-2">
+                      <span className="text-sm font-bold text-slate-800">{opt.label}</span>
+                      {opt.status && (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+                          <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" aria-hidden="true" />
+                          {opt.status}
+                        </span>
+                      )}
+                    </span>
+                    <span className="block text-xs leading-snug text-slate-500">{opt.hint}</span>
+                  </span>
+                  <Icons.ChevronRight size={16} className="text-slate-300 shrink-0" />
+                </button>
+              ))}
+            </div>
           </>
         ) : (
           <form onSubmit={submitOnline}>

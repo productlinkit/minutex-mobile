@@ -8,6 +8,10 @@ interface MoreMenuProps {
   notificationCount?: number;
   /** Workspace admin tools are only shown to admins */
   isAdmin?: boolean;
+  /** Paired Minutex recorder, if any */
+  deviceName?: string | null;
+  deviceStatus?: 'connected' | 'connecting' | 'disconnected';
+  onAddDevice: () => void;
 }
 
 interface MenuItem {
@@ -18,7 +22,15 @@ interface MenuItem {
 }
 
 /** "More" tab: everything that isn't on the bottom nav. */
-export function MoreMenu({ onSelect, planId = 'free', notificationCount = 0, isAdmin = false }: MoreMenuProps) {
+export function MoreMenu({
+  onSelect,
+  planId = 'free',
+  notificationCount = 0,
+  isAdmin = false,
+  deviceName,
+  deviceStatus = 'disconnected',
+  onAddDevice,
+}: MoreMenuProps) {
   const [showWorkspace, setShowWorkspace] = useState(false);
   const plan = PLAN_MAP[planId];
   const isPaid = planId !== 'free';
@@ -141,6 +153,29 @@ export function MoreMenu({ onSelect, planId = 'free', notificationCount = 0, isA
           </button>
         </div>
       </div>
+
+      <section className="mb-5">
+        <h3 className="px-1 mb-2 text-xs font-bold text-slate-500 uppercase tracking-wider">Device</h3>
+        <button
+          onClick={onAddDevice}
+          className="w-full flex items-center gap-3 px-4 py-3.5 rounded-2xl bg-white shadow-sm text-left hover:bg-slate-50 transition-colors"
+        >
+          <span className="w-8 h-8 rounded-lg bg-blue-50 text-[#0061FF] flex items-center justify-center shrink-0">
+            <Icons.Bluetooth size={18} />
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-sm font-bold text-slate-700">Add device</span>
+            <span className="block text-xs text-slate-500 truncate">
+              {deviceName
+                ? `${deviceName} · ${
+                    deviceStatus === 'connected' ? 'Connected' : deviceStatus === 'connecting' ? 'Connecting…' : 'Not connected'
+                  }`
+                : 'Pair a Minutex recorder'}
+            </span>
+          </span>
+          <Icons.ChevronRight size={16} className="text-slate-300 shrink-0" aria-hidden="true" />
+        </button>
+      </section>
 
       <section className="mb-5">
         <h3 className="px-1 mb-2 text-xs font-bold text-slate-500 uppercase tracking-wider">Personal</h3>
