@@ -35,7 +35,7 @@ export const AuthField = forwardRef<HTMLInputElement, AuthFieldProps>(function A
   return (
     <div className={className}>
       <div className="flex items-end justify-between gap-3 mb-1.5">
-        <label htmlFor={id} className="block text-sm font-bold text-slate-700">
+        <label htmlFor={id} className="block text-sm font-bold text-white">
           {label}
         </label>
         {labelAside}
@@ -71,12 +71,12 @@ export const AuthField = forwardRef<HTMLInputElement, AuthFieldProps>(function A
         )}
       </div>
       {error ? (
-        <p id={errorId} role="alert" className="mt-1.5 flex items-start gap-1.5 text-sm font-medium text-red-600">
+        <p id={errorId} role="alert" className="mt-1.5 flex items-start gap-1.5 text-sm font-medium text-red-300">
           <AlertCircle size={16} className="mt-0.5 shrink-0" aria-hidden />
           <span>{error}</span>
         </p>
       ) : hint ? (
-        <p id={hintId} className="mt-1.5 text-sm text-slate-500">
+        <p id={hintId} className="mt-1.5 text-sm text-slate-300">
           {hint}
         </p>
       ) : null}

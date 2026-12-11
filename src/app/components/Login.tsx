@@ -2,11 +2,11 @@ import React, { useRef, useState } from 'react';
 import { AlertCircle, WifiOff } from 'lucide-react';
 import { Icons } from './Icons';
 import { toast } from 'sonner';
-import logo from '../../assets/logo.png';
+import logo from '../../assets/logo-light.png';
 import { LegalModal } from './LegalModal';
 import { LegalDocId } from './legalContent';
 import { AuthField } from './AuthField';
-import { LoginHero } from './LoginHero';
+import loginBg from '../../assets/bg-login.jpg';
 
 interface LoginProps {
   onLogin: () => void;
@@ -34,7 +34,7 @@ const primaryButton =
   'w-full flex justify-center items-center h-12 px-4 rounded-xl shadow-lg shadow-[#0061FF]/15 text-base font-bold text-white bg-[#0061FF] hover:bg-blue-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#0061FF] transition-all disabled:opacity-70 disabled:cursor-not-allowed';
 const socialButton =
   'w-full flex justify-center items-center h-12 px-4 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 bg-white hover:bg-slate-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-slate-300 transition-all disabled:opacity-70 disabled:cursor-not-allowed';
-const textLink = 'font-bold text-[#0061FF] hover:text-blue-700 focus:outline-none focus-visible:underline';
+const textLink = 'font-bold text-[#8ab6ff] hover:text-white focus:outline-none focus-visible:underline';
 
 export function Login({ onLogin }: LoginProps) {
   const [viewState, setViewState] = useState<ViewState>('login');
@@ -193,10 +193,10 @@ export function Login({ onLogin }: LoginProps) {
 
   const socialButtons = () => (
     <>
-      <div className="my-5 flex items-center gap-3 text-sm text-slate-500">
-        <span className="h-px flex-1 bg-slate-200" aria-hidden />
+      <div className="my-5 flex items-center gap-3 text-sm text-slate-300">
+        <span className="h-px flex-1 bg-white/25" aria-hidden />
         Or continue with
-        <span className="h-px flex-1 bg-slate-200" aria-hidden />
+        <span className="h-px flex-1 bg-white/25" aria-hidden />
       </div>
 
       <div className="grid grid-cols-2 gap-3">
@@ -213,12 +213,12 @@ export function Login({ onLogin }: LoginProps) {
   );
 
   const legalNote = () => (
-    <p className="mt-5 text-center text-xs text-slate-500 leading-relaxed">
+    <p className="mt-5 text-center text-xs text-slate-300 leading-relaxed">
       By using Minutex, you agree to our{' '}
       <button
         type="button"
         onClick={() => setLegalDoc('terms')}
-        className="font-bold text-slate-600 hover:text-[#0061FF] underline underline-offset-2"
+        className="font-bold text-white hover:text-[#8ab6ff] underline underline-offset-2"
       >
         Terms &amp; Conditions
       </button>{' '}
@@ -226,7 +226,7 @@ export function Login({ onLogin }: LoginProps) {
       <button
         type="button"
         onClick={() => setLegalDoc('privacy')}
-        className="font-bold text-slate-600 hover:text-[#0061FF] underline underline-offset-2"
+        className="font-bold text-white hover:text-[#8ab6ff] underline underline-offset-2"
       >
         Privacy Policy
       </button>
@@ -234,26 +234,34 @@ export function Login({ onLogin }: LoginProps) {
     </p>
   );
 
-  const showHero = viewState === 'login' || viewState === 'register';
-
   return (
-    <div className="flex min-h-screen w-full bg-gradient-to-br from-[#eff6ff] via-[#f8fafc] to-[#eff6ff]">
+    <div className="relative flex min-h-screen w-full bg-slate-950">
       <LegalModal docId={legalDoc} onClose={() => setLegalDoc(null)} />
 
+      {/* Full-screen photo with a dark overlay so the form reads clearly */}
+      <img
+        src={loginBg}
+        alt=""
+        aria-hidden
+        className="fixed inset-0 h-full w-full object-cover object-[30%_center] pointer-events-none select-none"
+      />
+      <div
+        aria-hidden
+        className="fixed inset-0 bg-gradient-to-b from-slate-950/65 via-slate-950/75 to-slate-950/90 pointer-events-none"
+      />
+
       <main className="flex-1 flex flex-col px-4 relative">
-        <div className="w-full max-w-sm mx-auto pt-6">
+        <div className="w-full max-w-sm mx-auto pt-8">
           {/* Logo */}
-          <div className="flex items-center mb-4">
+          <div className="flex items-center">
             <img src={logo} alt="Minutex" className="h-7 w-auto" />
           </div>
-
-          {showHero && <LoginHero />}
 
           {viewState === 'login' && (
             <div className="mt-6 animate-in fade-in slide-in-from-right-4 duration-300">
               <div className="mb-5">
-                <h2 className="text-2xl font-bold text-slate-900 mb-1">Welcome back</h2>
-                <p className="text-slate-600">Please enter your details to sign in.</p>
+                <h2 className="text-2xl font-bold text-white mb-1">Welcome back</h2>
+                <p className="text-slate-200">Please enter your details to sign in.</p>
               </div>
 
               <form onSubmit={handleLoginSubmit} noValidate className="space-y-4" aria-label="Sign in">
@@ -340,7 +348,7 @@ export function Login({ onLogin }: LoginProps) {
                 />
 
                 <div className="flex items-center justify-between">
-                  <label htmlFor="remember-me" className="flex items-center gap-2 min-h-11 text-sm font-medium text-slate-600 cursor-pointer">
+                  <label htmlFor="remember-me" className="flex items-center gap-2 min-h-11 text-sm font-medium text-slate-200 cursor-pointer">
                     <input
                       id="remember-me"
                       name="remember-me"
@@ -363,7 +371,7 @@ export function Login({ onLogin }: LoginProps) {
               {socialButtons()}
               {legalNote()}
 
-              <p className="mt-6 text-center text-sm text-slate-600">
+              <p className="mt-6 text-center text-sm text-slate-200">
                 Don't have an account?{' '}
                 <button type="button" onClick={() => goTo('register')} className={`min-h-11 ${textLink}`}>
                   Create an account
@@ -375,8 +383,8 @@ export function Login({ onLogin }: LoginProps) {
           {viewState === 'register' && (
             <div className="mt-6 animate-in fade-in slide-in-from-right-4 duration-300">
               <div className="mb-5">
-                <h2 className="text-2xl font-bold text-slate-900 mb-1">Create an account</h2>
-                <p className="text-slate-600">Get started with your free trial today.</p>
+                <h2 className="text-2xl font-bold text-white mb-1">Create an account</h2>
+                <p className="text-slate-200">Get started with your free trial today.</p>
               </div>
 
               <form onSubmit={handleRegisterSubmit} noValidate className="space-y-4" aria-label="Create an account">
@@ -441,7 +449,7 @@ export function Login({ onLogin }: LoginProps) {
               {socialButtons()}
               {legalNote()}
 
-              <p className="mt-6 text-center text-sm text-slate-600">
+              <p className="mt-6 text-center text-sm text-slate-200">
                 Already have an account?{' '}
                 <button type="button" onClick={() => goTo('login')} className={`min-h-11 ${textLink}`}>
                   Sign in
@@ -455,18 +463,18 @@ export function Login({ onLogin }: LoginProps) {
               <button
                 type="button"
                 onClick={() => goTo('login')}
-                className="flex items-center min-h-11 -ml-1 px-1 text-slate-600 hover:text-slate-800 mb-4 group transition-colors"
+                className="flex items-center min-h-11 -ml-1 px-1 text-slate-200 hover:text-white mb-4 group transition-colors"
               >
                 <Icons.ArrowLeft size={18} className="mr-2 group-hover:-translate-x-1 transition-transform" aria-hidden />
                 <span className="text-sm font-bold">Back to login</span>
               </button>
 
               <div className="mb-6">
-                <div className="w-12 h-12 bg-blue-50 rounded-xl flex items-center justify-center mb-4 text-[#0061FF]" aria-hidden>
+                <div className="w-12 h-12 bg-white/10 rounded-xl flex items-center justify-center mb-4 text-[#8ab6ff]" aria-hidden>
                   <Icons.Lock size={24} />
                 </div>
-                <h2 className="text-3xl font-bold text-slate-900 mb-2">Forgot password?</h2>
-                <p className="text-slate-600">No worries, we'll send you reset instructions.</p>
+                <h2 className="text-3xl font-bold text-white mb-2">Forgot password?</h2>
+                <p className="text-slate-200">No worries, we'll send you reset instructions.</p>
               </div>
 
               <form onSubmit={handleForgotPasswordSubmit} noValidate className="space-y-5" aria-label="Reset password">
@@ -497,14 +505,14 @@ export function Login({ onLogin }: LoginProps) {
 
           {viewState === 'reset-sent' && (
             <div className="mt-10 text-center animate-in fade-in zoom-in-95 duration-300">
-              <div className="w-16 h-16 bg-green-50 rounded-2xl flex items-center justify-center mx-auto mb-6 text-green-600" aria-hidden>
+              <div className="w-16 h-16 bg-emerald-400/15 rounded-2xl flex items-center justify-center mx-auto mb-6 text-emerald-300" aria-hidden>
                 <Icons.CheckCircle2 size={32} />
               </div>
-              <h2 className="text-2xl font-bold text-slate-900 mb-2" role="status">
+              <h2 className="text-2xl font-bold text-white mb-2" role="status">
                 Check your email
               </h2>
-              <p className="text-slate-600 mb-8 max-w-xs mx-auto">
-                We sent a password reset link to <span className="font-bold text-slate-800">{email}</span>
+              <p className="text-slate-200 mb-8 max-w-xs mx-auto">
+                We sent a password reset link to <span className="font-bold text-white">{email}</span>
               </p>
 
               <button
@@ -518,7 +526,7 @@ export function Login({ onLogin }: LoginProps) {
                 Back to login
               </button>
 
-              <p className="mt-6 text-sm text-slate-600">
+              <p className="mt-6 text-sm text-slate-200">
                 Didn't receive the email?{' '}
                 <button type="button" onClick={() => goTo('forgot-password')} className={`min-h-11 ${textLink}`}>
                   Click to resend
@@ -530,21 +538,21 @@ export function Login({ onLogin }: LoginProps) {
 
         {/* Footer simple */}
         <footer className="w-full max-w-sm mx-auto mt-auto text-center pt-8 pb-6">
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-slate-300">
             © 2026 Minutex AI. All rights reserved.
-            <span className="mx-2 text-slate-400" aria-hidden>·</span>
+            <span className="mx-2 text-slate-300" aria-hidden>·</span>
             <button
               type="button"
               onClick={() => setLegalDoc('terms')}
-              className="hover:text-slate-700 underline-offset-2 hover:underline"
+              className="hover:text-white underline-offset-2 hover:underline"
             >
               Terms &amp; Conditions
             </button>
-            <span className="mx-2 text-slate-400" aria-hidden>·</span>
+            <span className="mx-2 text-slate-300" aria-hidden>·</span>
             <button
               type="button"
               onClick={() => setLegalDoc('privacy')}
-              className="hover:text-slate-700 underline-offset-2 hover:underline"
+              className="hover:text-white underline-offset-2 hover:underline"
             >
               Privacy Policy
             </button>
